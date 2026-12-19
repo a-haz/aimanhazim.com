@@ -178,7 +178,7 @@ html:has(> body.home) { overscroll-behavior: none; }
 .prose p { color: var(--muted); }
 .prose p.first { color: var(--fg); margin-bottom: 26px; }
 .portrait { position: relative; width: 100%; aspect-ratio: 1; background: var(--card); cursor: pointer; overflow: hidden; border-radius: 2px; }
-.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s ease; filter: grayscale(1); }
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: 0; transition: opacity .3s ease; filter: grayscale(1); }
 .portrait canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .3s ease; }
 .portrait:hover img, .portrait.is-revealed img, .no-canvas .portrait img { opacity: 1; }
 .portrait:hover canvas, .portrait.is-revealed canvas { opacity: 0; }
