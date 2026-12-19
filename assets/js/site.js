@@ -219,11 +219,15 @@
       g.fillStyle = c.fg;
       for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
         var i = (y * n + x) * 4, l = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255;
+        // transparent cutout: background cells get no dot, edge cells fade with the alpha
+        var a = d[i + 3] / 255;
+        if (a < 0.08) continue;
         l = Math.pow(l, 1.15);
-        var v = light ? 1 - l : l;
-        var s = v * (cell - 1);
+        // with the background gone, dark mode draws the subject as light dots too (as light mode does)
+        var v = 1 - l;
+        var s = v * (cell - 1) * a;
         if (s < 0.8) continue;
-        g.globalAlpha = 0.35 + v * 0.6;
+        g.globalAlpha = (0.35 + v * 0.6) * a;
         g.fillRect(x * cell + (cell - s) / 2, y * cell + (cell - s) / 2, s, s);
       }
       g.globalAlpha = 1;
