@@ -230,8 +230,8 @@
   /* --------------------------------------------------------------- layout */
   var W = 0, H = 0, dpr = 1, cell = 10, cols = 0, rows = 0, scale = 100, cx = 0, cy = 0;
   var zbuf, lum, kind, mat, heatv, nxs, nys, dimv;
-  // the text on the page (the counter sits in it) and the top bar: it fades out under them
-  var avoidEls = document.querySelectorAll('[data-robot-avoid], .top .nav, .top .pill');
+  // the text on the page (the counter sits in it) and the bottom bar: it fades out under them
+  var avoidEls = document.querySelectorAll('[data-robot-avoid], header.top');
   var countEl = document.querySelector('[data-robot-count]');
   var stateEl = document.querySelector('[data-robot-state]');
   var colors = {}, atlas = null, glyphs = '.:-=+*x#%@o/\\|', glyphIndex = {};
@@ -322,8 +322,6 @@
         }
       }
     }
-    var hd = document.querySelector('header.top');
-    topLimit = Math.max(56, hd ? hd.getBoundingClientRect().bottom - r.top + 6 : 56);
     readColors();
     setCamera();
     // the floor is in world units, so it is built once and survives a resize
@@ -1229,10 +1227,13 @@
 
   document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
   var rt = 0;
-  window.addEventListener('resize', function () {
+  function scheduleLayout() {
     clearTimeout(rt);
     rt = setTimeout(function () { layout(); if (reduce) still(); else render(); }, 80);
-  });
+  }
+  window.addEventListener('resize', scheduleLayout);
+  var dock = document.querySelector('header.top');
+  if (dock && window.ResizeObserver) new ResizeObserver(scheduleLayout).observe(dock);
   document.addEventListener('ah:theme', function () { readColors(); if (reduce || !running) render(); });
   if (mq && mq.addEventListener) mq.addEventListener('change', function (e) { reduce = e.matches; if (reduce) { stop(); still(); } else start(); });
 

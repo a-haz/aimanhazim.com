@@ -1,5 +1,5 @@
 /* PyroScout write-up. Loaded only on /projects/pyroscout/. */
-.article-band { margin-inline: auto; padding: 132px 24px 72px; max-width: calc(var(--col) + 48px); }
+.article-band { margin-inline: auto; padding: 56px 24px 72px; max-width: calc(var(--col) + 48px); }
 .article-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, min(460px, 42%)); gap: 40px clamp(32px, 5vw, 80px); align-items: start; }
 .back { display: flex; width: fit-content; gap: 8px; font-size: 13px; color: var(--muted); text-decoration: none; margin-bottom: 22px; }
 .back:hover { color: var(--fg); }
@@ -22,7 +22,7 @@
 
 .sheet { margin-inline: auto; padding: 24px 24px 96px; max-width: calc(var(--col) + 48px); }
 .article-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 0 clamp(24px, 4vw, 64px); max-width: 1040px; }
-.toc { position: sticky; top: 96px; align-self: start; font-size: 12px; }
+.toc { position: sticky; top: 32px; align-self: start; font-size: 12px; }
 .toc p { color: var(--muted); margin-bottom: 8px; }
 .toc a { display: grid; grid-template-columns: 26px 1fr; padding: 3px 0; text-decoration: none; color: var(--muted); }
 .toc a:hover, .toc a.is-here { color: var(--fg); }
@@ -33,7 +33,7 @@
 .doc > * + * { margin-top: 1.1em; }
 .doc p, .doc li { color: var(--muted); }
 .doc .standfirst { color: var(--fg); }
-.doc h2 { display: grid; grid-template-columns: 40px 1fr; margin-top: 3em; padding-top: 18px; border-top: 1px solid var(--hair); color: var(--fg); scroll-margin-top: 90px; }
+.doc h2 { display: grid; grid-template-columns: 40px 1fr; margin-top: 3em; padding-top: 18px; border-top: 1px solid var(--hair); color: var(--fg); scroll-margin-top: 32px; }
 .doc h2 .n { color: var(--faint); }
 .doc h3 { margin-top: 2em; color: var(--fg); font-size: 13px; }
 .doc ul { display: grid; gap: .3em; }
@@ -81,7 +81,7 @@
   .toc { position: static; margin-bottom: 36px; }
 }
 @media (max-width: 760px) {
-  .article-band { padding: 108px 24px 48px; }
+  .article-band { padding: 40px 24px 48px; }
   .sheet { padding: 16px 24px 72px; }
   .scene-cap { flex-direction: column; gap: 8px; }
   .states div { grid-template-columns: 1fr; gap: 2px; }
