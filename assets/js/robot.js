@@ -1232,8 +1232,10 @@
     rt = setTimeout(function () { layout(); if (reduce) still(); else render(); }, 80);
   }
   window.addEventListener('resize', scheduleLayout);
-  var dock = document.querySelector('header.top');
-  if (dock && window.ResizeObserver) new ResizeObserver(scheduleLayout).observe(dock);
+  if (window.ResizeObserver) {
+    var observer = new ResizeObserver(scheduleLayout);
+    avoidEls.forEach(function (el) { observer.observe(el); });
+  }
   document.addEventListener('ah:theme', function () { readColors(); if (reduce || !running) render(); });
   if (mq && mq.addEventListener) mq.addEventListener('change', function (e) { reduce = e.matches; if (reduce) { stop(); still(); } else start(); });
 
