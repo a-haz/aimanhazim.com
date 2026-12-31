@@ -240,7 +240,7 @@ function createRoamingRobot(listen, spec) {
 
   /* --------------------------------------------------------------- layout */
   var W = 0, H = 0, dpr = 1, cell = 10, cols = 0, rows = 0, scale = 100, cx = 0, cy = 0;
-  var zbuf, lum, kind, mat, heatv, nxs, nys, dimv, safeTop = 0, safeBottom = 0, bounds = null, disposed = false;
+  var zbuf, lum, kind, mat, heatv, nxs, nys, dimv, safeTop = 0, safeBottom = 0, safeLeft = 0, safeRight = 0, bounds = null, disposed = false;
   // the text on the page (the counter sits in it) and the bottom bar: it fades out under them
   var avoidEls = document.querySelectorAll('[data-robot-avoid], header.top');
   var countEl = document.querySelector('[data-robot-count]');
@@ -336,6 +336,8 @@ function createRoamingRobot(listen, spec) {
     blocks = [];
     var pad = cell * 4;
     safeTop = cell * 2;
+    safeLeft = cell;
+    safeRight = W - cell;
     safeBottom = H - cell;
     for (var e = 0; e < avoidEls.length; e++) {
       var a = avoidEls[e].getBoundingClientRect();
@@ -379,6 +381,19 @@ function createRoamingRobot(listen, spec) {
         setCamera();
         initial = boxAt(C.x, C.z);
       }
+      // on phones, leave enough horizontal room for even the widest robot to walk
+      if (narrow && initial) {
+        var maxWidth = (safeRight - safeLeft) * 0.78;
+        if (initial[2] - initial[0] > maxWidth) {
+          var hr = maxWidth / (initial[2] - initial[0]);
+          project(C.x, 0, C.z);
+          var gy = PY;
+          scale *= hr;
+          cy = gy - (gy - cy) * hr;
+          setCamera();
+          initial = boxAt(C.x, C.z);
+        }
+      }
       if (initial) {
         if (initial[1] < safeTop + cell) cy += safeTop + cell - initial[1];
         else if (initial[3] > safeBottom - cell) cy -= initial[3] - (safeBottom - cell);
@@ -403,7 +418,7 @@ function createRoamingRobot(listen, spec) {
   function aboveCaption(x, z) {
     if (mode === 'lost') return true;
     var b = boxAt(x, z);
-    return !b || (b[3] <= safeBottom - cell && b[1] >= safeTop);
+    return !b || (b[3] <= safeBottom - cell && b[1] >= safeTop && b[0] >= safeLeft && b[2] <= safeRight);
   }
   function ok(x, z) { return wallsClear(x, z) && aboveCaption(x, z); }
   var blocks = [], topLimit = 56;
@@ -434,7 +449,7 @@ function createRoamingRobot(listen, spec) {
     var b = boxAt(x, z);
     var bottomLimit = mode === 'lost' ? H - 6 : Math.min(H - 6, safeBottom - cell);
     var upperLimit = mode === 'lost' ? topLimit : Math.max(topLimit, safeTop);
-    if (!b || b[0] < 6 || b[2] > W - 6 || b[1] < upperLimit || b[3] > bottomLimit) return false;
+    if (!b || b[0] < (mode === 'lost' ? 6 : safeLeft) || b[2] > (mode === 'lost' ? W - 6 : safeRight) || b[1] < upperLimit || b[3] > bottomLimit) return false;
     for (var i = 0; i < blocks.length; i++) {
       var q = blocks[i];
       if (b[0] < q.x1 && b[2] > q.x0 && b[1] < q.y1 && b[3] > q.y0) return false;
@@ -485,8 +500,8 @@ function createRoamingRobot(listen, spec) {
         var moved = false;
         if (b[3] > safeBottom - cell) { x += DX * 0.25; z += DZ * 0.25; moved = true; }
         else if (b[1] < safeTop + cell) { x -= DX * 0.2; z -= DZ * 0.2; moved = true; }
-        if (b[0] < cell) { x += AX * 0.2; z += AZ * 0.2; moved = true; }
-        else if (b[2] > W - cell) { x -= AX * 0.2; z -= AZ * 0.2; moved = true; }
+        if (b[0] < safeLeft) { x += AX * 0.2; z += AZ * 0.2; moved = true; }
+        else if (b[2] > safeRight) { x -= AX * 0.2; z -= AZ * 0.2; moved = true; }
         if (!moved) break;
       }
     }
@@ -498,6 +513,22 @@ function createRoamingRobot(listen, spec) {
   // follow mode: the view keeps the robot in its patch, slides along when it walks
   // past the edge of it, and slowly settles back on it
   function track(dt, holding) {
+    if (!followCam && mode !== 'lost' && W < 700) {
+      // narrow screens: slide the view sideways before the robot reaches an edge
+      if (holding) return;
+      var nb = boxAt(bot.x, bot.z);
+      if (!nb) return;
+      var margin = Math.max(cell * 3, W * 0.08), shiftX = 0;
+      if (nb[0] < safeLeft + margin) shiftX = nb[0] - (safeLeft + margin);
+      else if (nb[2] > safeRight - margin) shiftX = nb[2] - (safeRight - margin);
+      if (shiftX) {
+        var nd = project(bot.x, 0, bot.z);
+        var moveX = shiftX * Math.max(1, nd) / cam.focal * Math.min(1, dt * 4);
+        C.x += AX * moveX; C.z += AZ * moveX;
+        setCamera();
+      }
+      return;
+    }
     if (!followCam) return;
     var dx = bot.x - C.x, dz = bot.z - C.z, a = dx * AX + dz * AZ, d = dx * DX + dz * DZ;
     var ea = a - clamp(a, STAGE.a0, STAGE.a1), ed = d - clamp(d, STAGE.d0, STAGE.d1);
@@ -673,6 +704,8 @@ function createRoamingRobot(listen, spec) {
       if (mode !== 'lost') {
         if (PY < actualTop) actualTop = PY;
         if (PY > actualBottom) actualBottom = PY;
+        if (PX < actualLeft) actualLeft = PX;
+        if (PX > actualRight) actualRight = PX;
       }
       var sx = nx * cam.rx[0] + ny * cam.rx[1] + nz * cam.rx[2];
       var sy = nx * cam.ry[0] + ny * cam.ry[1] + nz * cam.ry[2];
@@ -788,6 +821,7 @@ function createRoamingRobot(listen, spec) {
           if (sc > bs) { bs = sc; best = s; }
         }
       }
+      if (!best && mode !== 'lost' && W < 700) best = freeSpot(0.65, 2.2);
       if (!best || !goTo(best[0], best[1], 'wander')) { stateName = 'idle'; stateUntil = t + 1.5; }
     }
 
@@ -1021,7 +1055,7 @@ function createRoamingRobot(listen, spec) {
 
   /* ------------------------------------------------------------- render */
   // body-local to world: turn by the heading, then move to where the robot stands
-  var hc0 = 1, hs0 = 0, actualTop = Infinity, actualBottom = -Infinity, corrections = 0;
+  var hc0 = 1, hs0 = 0, actualTop = Infinity, actualBottom = -Infinity, actualLeft = Infinity, actualRight = -Infinity, corrections = 0;
   function rw(v) { return [v[0] * hc0 + v[2] * hs0, v[1], -v[0] * hs0 + v[2] * hc0]; }
   function pw(v) { var r = rw(v); r[0] += bot.x; r[2] += bot.z; return r; }
   function dl(set, a, b, c, o) { drawSet(set, rw(a), rw(b), rw(c), pw(o)); }
@@ -1080,7 +1114,7 @@ function createRoamingRobot(listen, spec) {
     }
 
     // the robot, built in its own frame and then turned and moved into place
-    actualTop = Infinity; actualBottom = -Infinity;
+    actualTop = Infinity; actualBottom = -Infinity; actualLeft = Infinity; actualRight = -Infinity;
     hc0 = Math.cos(bot.yaw); hs0 = Math.sin(bot.yaw);
     // the robot, in its own frame, then turned and placed on the floor
     var B = bodyBasis(), O = [bodyOx, body.y, 0];
@@ -1152,11 +1186,24 @@ function createRoamingRobot(listen, spec) {
       var shift = 0;
       if (snappedTop < safeTop) shift = safeTop - snappedTop + cell;
       else if (snappedBottom > safeBottom) shift = safeBottom - snappedBottom - cell;
-      if (shift) {
+      var snappedLeft = Math.floor(actualLeft / cell) * cell;
+      var snappedRight = (Math.floor(actualRight / cell) + 1) * cell;
+      var hshift = 0;
+      if (snappedLeft < safeLeft) hshift = safeLeft - snappedLeft + cell;
+      else if (snappedRight > safeRight) hshift = safeRight - snappedRight - cell;
+      if (shift || hshift) {
         var depth0 = project(bot.x, 0, bot.z);
         var perUnit = cam.focal * Math.sin(camPitch) / Math.max(1, depth0);
         var move = -shift / Math.max(1, perUnit);
         bot.x += DX * move; bot.z += DZ * move;
+        if (hshift) {
+          var horizontal = hshift * Math.max(1, depth0) / cam.focal;
+          if (W < 700) {
+            C.x -= AX * horizontal; C.z -= AZ * horizontal;
+          } else {
+            bot.x += AX * horizontal; bot.z += AZ * horizontal;
+          }
+        }
         corrections++;
         try { render(); } finally { corrections--; }
         return;
@@ -1175,7 +1222,7 @@ function createRoamingRobot(listen, spec) {
         if (dimv[bi] < 1) rf++;
       }
     }
-    bounds = { minX: rx0, minY: ry0, maxX: rx1, maxY: ry1, top: safeTop, limit: safeBottom, cell: cell, n: rn, faded: rf };
+    bounds = { minX: rx0, minY: ry0, maxX: rx1, maxY: ry1, left: safeLeft, right: safeRight, top: safeTop, limit: safeBottom, cell: cell, n: rn, faded: rf };
 
     paint();
   }
@@ -1365,6 +1412,18 @@ function createRoamingRobot(listen, spec) {
     else {
       // warm up so the first frame is not empty
       for (var i = 0; i < 90; i++) { step(1 / 30); if (i % 10 === 0) render(); }
+      // the warm-up maps part of the floor; every newly mounted robot still starts in the middle
+      if (mode !== 'lost') {
+        C.x = 0; C.z = 0;
+        camYaw = baseCamYaw; camPitch = baseCamPitch;
+        bot.x = 0; bot.z = 0;
+        setCamera();
+        if (!ok(bot.x, bot.z)) {
+          var startAt = nearestOk(C.x, C.z);
+          if (startAt) { bot.x = startAt[0]; bot.z = startAt[1]; }
+        }
+        carry();
+      }
       // it starts lying down facing the way it faced last time (this visit), and gets up
       try {
         var sv = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
