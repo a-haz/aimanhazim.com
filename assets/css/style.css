@@ -100,8 +100,8 @@ html.menu-open .b2 rect { transform: rotate(-45deg); }
 
 /* ---- icons ---- */
 .icons { display: flex; align-items: center; gap: 4px; margin-left: -11px; }
-.icons a { width: 40px; height: 40px; display: inline-grid; place-items: center; color: var(--muted); text-decoration: none; border-radius: 50%; }
-.icons a:hover { color: var(--fg); }
+.icons a, .icons button { width: 40px; height: 40px; display: inline-grid; place-items: center; color: var(--muted); text-decoration: none; border-radius: 50%; }
+.icons a:hover, .icons button:hover { color: var(--fg); }
 .icons svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .caption-foot, .foot-l { display: flex; align-items: center; }
 
@@ -226,6 +226,11 @@ html:has(> body.home) { overscroll-behavior: none; }
   .shot:nth-child(2n) { margin-left: 18%; }
   .foot { padding: 0 24px calc(var(--dock-bottom) + 76px); flex-wrap: wrap; }
   .work { grid-template-columns: 4ch minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+  .caption-foot .icons:has([data-robot-switch]) { gap: 0; }
+  .caption-foot .icons:has([data-robot-switch]) a, .caption-foot .icons:has([data-robot-switch]) button { width: 36px; }
+  .icons:has([data-robot-switch]) + .tele { margin-left: 8px; }
 }
 @media (max-width: 760px) and (max-height: 700px) { .epigraph { display: none; } }
 

@@ -27,7 +27,7 @@
  * optional [data-robot-avoid] elements: the field fades out behind them so
  * the text stays readable.
  */
-(function () {
+function startDogRobot(listen) {
   'use strict';
 
   var canvas = document.querySelector('canvas[data-robot]');
@@ -1181,11 +1181,11 @@
   }
 
   var SKEY = 'ah-robot-' + mode;
-  window.addEventListener('pagehide', function () {
+  listen(window, 'pagehide', function () {
     try { sessionStorage.setItem(SKEY, JSON.stringify({ yaw: bot.yaw })); } catch (err) {}
   });
   var host = canvas.closest('[data-robot-host]') || document;
-  host.addEventListener('pointermove', function (e) {
+  listen(host, 'pointermove', function (e) {
     if (e.pointerType === 'touch') return;
     var r = canvas.getBoundingClientRect();
     pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; pointer.active = true; pointer.mouse = true; pointer.at = t;
@@ -1202,9 +1202,9 @@
   }, { passive: true });
   // pointerleave does not bubble, so it has to be heard on the root element itself
   function away() { pointer.active = false; pointer.walk = false; }
-  html.addEventListener('pointerleave', away);
-  window.addEventListener('blur', away);
-  host.addEventListener('click', function (e) {
+  listen(html, 'pointerleave', away);
+  listen(window, 'blur', away);
+  listen(host, 'click', function (e) {
     // the path as it was at dispatch, so a control that changes as it is clicked still counts
     var path = e.composedPath ? e.composedPath() : [e.target];
     for (var j = 0; j < path.length; j++) if (path[j].matches && path[j].matches('a, button, input, label, summary, nav, header')) return;
@@ -1217,7 +1217,7 @@
     if (reduce) return;
     send(pointer.x, pointer.y);
   }, { passive: true });
-  document.addEventListener('focusin', function (e) {
+  listen(document, 'focusin', function (e) {
     var a = e.target.closest && e.target.closest('a, button');
     if (!a || reduce) return;
     var r = canvas.getBoundingClientRect(), lr = a.getBoundingClientRect();
@@ -1225,19 +1225,19 @@
     retarget();
   });
 
-  document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); else start(); });
+  listen(document, 'visibilitychange', function () { if (document.hidden) stop(); else start(); });
   var rt = 0;
   function scheduleLayout() {
     clearTimeout(rt);
     rt = setTimeout(function () { layout(); if (reduce) still(); else render(); }, 80);
   }
-  window.addEventListener('resize', scheduleLayout);
+  listen(window, 'resize', scheduleLayout);
   if (window.ResizeObserver) {
     var observer = new ResizeObserver(scheduleLayout);
     avoidEls.forEach(function (el) { observer.observe(el); });
   }
-  document.addEventListener('ah:theme', function () { readColors(); if (reduce || !running) render(); });
-  if (mq && mq.addEventListener) mq.addEventListener('change', function (e) { reduce = e.matches; if (reduce) { stop(); still(); } else start(); });
+  listen(document, 'ah:theme', function () { readColors(); if (reduce || !running) render(); });
+  if (mq && mq.addEventListener) listen(mq, 'change', function (e) { reduce = e.matches; if (reduce) { stop(); still(); } else start(); });
 
   // for screenshots and debugging
   window.AH_ROBOT = {
@@ -1255,5 +1255,40 @@
     }
   };
 
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot); else boot();
+  boot();
+  return function () {
+    stop();
+    clearTimeout(rt);
+    if (observer) observer.disconnect();
+  };
+}
+
+(function () {
+  'use strict';
+  var button = document.querySelector('[data-robot-switch]');
+  var spider = false, dispose;
+  if (button && typeof startSpiderRobot === 'function') {
+    try { spider = localStorage.getItem('robot') === 'spider'; } catch (err) {}
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      spider = !spider;
+      try { localStorage.setItem('robot', spider ? 'spider' : 'dog'); } catch (err) {}
+      if (dispose) mount();
+    });
+  }
+
+  function mount() {
+    if (dispose) dispose();
+    var controller = new AbortController();
+    function listen(target, type, handler, options) {
+      target.addEventListener(type, handler, Object.assign({ signal: controller.signal }, options));
+    }
+    var cleanup = (spider ? startSpiderRobot : startDogRobot)(listen);
+    dispose = function () {
+      controller.abort();
+      if (cleanup) cleanup();
+    };
+  }
+
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(mount); else mount();
 })();
