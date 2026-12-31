@@ -276,13 +276,8 @@
     var stretch = this.mode === 'scrub' ? .06 : 0;
     var sx = 1 + speed * .22 + stretch + this.lift.x * .10;
     var sy = 1 - speed * .12 - stretch * .5 + this.lift.x * .05;
-    if (this.base) {
-      // phone: the lens keeps one layout width and is scaled to the item, so moving it never lays out or repaints the glass
-      this.el.style.transform = 'translateX(' + this.x.x.toFixed(2) + 'px) scale(' + (this.w.x / this.base * sx).toFixed(4) + ',' + sy.toFixed(3) + ')';
-    } else {
-      this.el.style.width = this.w.x.toFixed(2) + 'px';
-      this.el.style.transform = 'translateX(' + this.x.x.toFixed(2) + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
-    }
+    this.el.style.width = this.w.x.toFixed(2) + 'px';
+    this.el.style.transform = 'translateX(' + this.x.x.toFixed(2) + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
     if (speed > .02) this.el.classList.add('moving');
     if (this.filter) {
       var key = Math.round(this.w.x) + 'x' + this.el.offsetHeight;
@@ -291,21 +286,6 @@
         this.filter.image.setAttribute('href', lensMap(this.w.x, this.el.offsetHeight || 42));
       }
     }
-  };
-  Lens.prototype.follow = function (clientX, over) {
-    var r = this.group.getBoundingClientRect();
-    var first = this.geom(this.items[0]), last = this.geom(this.items[this.items.length - 1]);
-    if (!first || !last) return;
-    var w = over ? over.offsetWidth : this.w.t;
-    var x = clientX - r.left - w / 2;
-    x = Math.max(first.x, Math.min(last.x + last.w - w, x));
-    this.mode = 'scrub';
-    this.target = over || this.target;
-    this.x.t = x; this.w.t = w;
-    // a stiff spring keeps the glass just behind the finger without stepping from tab to tab
-    this.x.k = 900; this.x.d = 60;
-    if (dockStill && dockStill.matches) { this.x.jump(x); this.w.jump(w); this.draw(); return; }
-    this.run();
   };
   Lens.prototype.liftTo = function (v) {
     this.lift.t = v;
@@ -317,7 +297,6 @@
     this.items.forEach(function (a) { a.classList.toggle('is-lit', a === item); });
   };
   Lens.prototype.settle = function () {
-    this.x.k = 210; this.x.d = 24;
     this.mode = 'rest';
     this.target = this.current;
     this.light(null);
@@ -365,7 +344,6 @@
       items.forEach(function (a) { a.setAttribute('draggable', 'false'); });
       var current = group.querySelector('a[aria-current="page"]');
       var lens = new Lens(group, items, current);
-      if (group === tabs) { lens.base = 64; lens.el.style.width = '64px'; lens.el.classList.add('lens-scaled'); }
       lenses.push(lens);
       bindLens(lens);
       return lens;
@@ -417,8 +395,7 @@
         if (!scrubbing) return;
         e.preventDefault();
         var over = itemAt(lens, e.clientX);
-        if (lens.base) lens.follow(e.clientX, over);
-        else if (over && over !== lens.target) { lens.target = over; lens.place(over); }
+        if (over && over !== lens.target) { lens.target = over; lens.place(over); }
         lens.light(over);
       });
       function end(e, cancel) {
@@ -521,21 +498,6 @@
     }
 
     setupSecret(bar);
-
-    /* iOS Safari: the bottom toolbar overlaps fixed elements; lift the dock above it */
-    var vv = window.visualViewport;
-    if (vv) {
-      var syncVV = function () {
-        if (!phone.matches) { html.style.removeProperty('--vv-bottom'); return; }
-        var covered = Math.max(0, html.clientHeight - vv.height - vv.offsetTop);
-        // ignore pinch zoom
-        if (vv.scale && Math.abs(vv.scale - 1) > .01) covered = 0;
-        html.style.setProperty('--vv-bottom', Math.round(covered) + 'px');
-      };
-      vv.addEventListener('resize', syncVV);
-      vv.addEventListener('scroll', syncVV);
-      syncVV();
-    }
   }
 
   /* ---- secret: hold the avatar for 2 s, then slide it to the right end of the bar ---- */
