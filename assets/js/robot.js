@@ -1266,13 +1266,17 @@ function startDogRobot(listen) {
 (function () {
   'use strict';
   var button = document.querySelector('[data-robot-switch]');
-  var spider = false, dispose;
-  if (button && typeof startSpiderRobot === 'function') {
-    try { spider = localStorage.getItem('robot') === 'spider'; } catch (err) {}
+  var robots = { dog: startDogRobot }, index = 0, dispose;
+  if (typeof startSpiderRobot === 'function') robots.dog2 = startSpiderRobot;
+  if (typeof startHexa6Robot === 'function') robots.spider = startHexa6Robot;
+  if (typeof startArgonRobot === 'function') robots.argon = startArgonRobot;
+  var names = Object.keys(robots);
+  if (button && names.length > 1) {
+    try { index = Math.max(0, names.indexOf(localStorage.getItem('robot'))); } catch (err) {}
     button.addEventListener('click', function (event) {
       event.stopPropagation();
-      spider = !spider;
-      try { localStorage.setItem('robot', spider ? 'spider' : 'dog'); } catch (err) {}
+      index = (index + 1) % names.length;
+      try { localStorage.setItem('robot', names[index]); } catch (err) {}
       if (dispose) mount();
     });
   }
@@ -1283,7 +1287,7 @@ function startDogRobot(listen) {
     function listen(target, type, handler, options) {
       target.addEventListener(type, handler, Object.assign({ signal: controller.signal }, options));
     }
-    var cleanup = (spider ? startSpiderRobot : startDogRobot)(listen);
+    var cleanup = robots[names[index]](listen);
     dispose = function () {
       controller.abort();
       if (cleanup) cleanup();
