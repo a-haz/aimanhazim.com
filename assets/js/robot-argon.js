@@ -1,564 +1,136 @@
-// Top-down glyph walker: four articulated legs, orange core and a scanning head.
+/*
+ * robot-argon.js
+ *
+ * True 3D Argon glyph walker: heavy wide-stance four-legged mech with an
+ * hourglass chassis, burnt-orange thermal processor core, orange front knee
+ * actuators, and pivoting sensor turret. Rendered in the cell grid using
+ * monospace letter and symbol glyphs instead of solid squares, sharing the
+ * roaming behaviour, camera, floor and poses from robot.js.
+ */
 function startArgonRobot(listen) {
   'use strict';
+  if (typeof window.createRoamingRobot !== 'function') return;
 
-  var canvas = document.querySelector('canvas[data-robot]');
-  if (!canvas || !canvas.getContext) return;
-  var ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  var html = document.documentElement;
-  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  var reduce = !!(mq && mq.matches);
-  var avoidEls = document.querySelectorAll('[data-robot-avoid], header.top');
-  var countEl = document.querySelector('[data-robot-count]');
-  var stateEl = document.querySelector('[data-robot-state]');
-  var W = 0, H = 0, dpr = 1, CELL = 11, cols = 0, rows = 0, limit = 0;
-  var cells = new Map(), collecting = false, robotCells = [], pal, fades = [], dim = null;
-  var traces = [], ripples = [], beacon = null;
-  var t = 0, found = 0, direction = 1, initialized = false, disposed = false;
-  var raf = 0, last = 0, running = false, rt = 0, observer = null;
-  var pointer = { active: false, x: 0, y: 0, at: -99 };
-  var r = { x: 0, y: 0, angle: 0.12, turretAngle: 0, gaitPhase: 0.5, scanPhase: 0, scanning: 0, tx: 0, ty: 0, step: 0 };
-  var bounds = null, bodyEnd = 0;
-
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-  function parse(v) {
-    v = (v || '').trim();
-    if (v[0] === '#') {
-      var h = v.slice(1);
-      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-      return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
-    }
-    var m = v.match(/[\d.]+/g);
-    return m && m.length >= 3 ? m.slice(0, 3).map(Number) : [20, 20, 20];
-  }
-  function mix(a, b, k) { return a.map(function (v, i) { return v + (b[i] - v) * k; }); }
-  function css(c) { return 'rgb(' + c.map(Math.round).join(',') + ')'; }
-
-  function readPalette() {
-    var st = getComputedStyle(html);
-    var bg = parse(st.getPropertyValue('--bg'));
-    var fg = parse(st.getPropertyValue('--fg'));
-    var ac = parse(st.getPropertyValue('--accent'));
-    pal = {
-      bg: css(bg),
-      c1: css(mix(bg, fg, 0.07)), c2: css(mix(bg, fg, 0.14)),
-      c3: css(mix(bg, fg, 0.27)), c4: css(mix(bg, fg, 0.40)),
-      c5: css(mix(bg, fg, 0.62)), c6: css(mix(bg, fg, 0.84)),
-      o1: css(mix(bg, ac, 0.70)), o2: css(ac), o3: css(mix(ac, fg, 0.25)),
-      b1: css(mix(bg, fg, 0.28)), inkDark: css(bg),
-      inkLight: css(fg), inkMuted: css(mix(bg, fg, 0.46)),
-      inkFaint: css(mix(bg, fg, 0.18))
-    };
-  }
-
-  // Glyphs need contrast against the colour behind them, in every palette.
-  function luminance(c) {
-    var v = parse(c).map(function (n) {
-      n /= 255;
-      return n <= 0.04045 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-  }
-  var contrastCache = {};
-
-  function plotCell(x, y, fill, ch, color, alpha) {
-    x |= 0; y |= 0;
-    if (collecting) {
-      robotCells.push({ x: x, y: y, fill: fill, ch: ch, color: color, alpha: alpha == null ? 1 : alpha });
-      return;
-    }
-    store(x, y, fill, ch, color, alpha);
-  }
-  function store(x, y, fill, ch, color, alpha) {
-    if (x < 0 || y < 0 || x >= cols || y >= rows) return;
-    var key = y * cols + x, c = cells.get(key);
-    if (!c) { c = { x: x, y: y, fill: null, ch: null, color: null, alpha: 1 }; cells.set(key, c); }
-    if (fill != null) c.fill = fill;
-    if (ch != null) c.ch = ch;
-    if (color != null) c.color = color;
-    c.alpha = alpha == null ? 1 : alpha;
-  }
-
-  function normalizeAngle(a) {
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a < -Math.PI) a += Math.PI * 2;
-    return a;
-  }
-
-  function toWorld(rx, ry, cosA, sinA, lx, ly) {
-    return {
-      x: Math.round(rx + lx * cosA - ly * sinA),
-      y: Math.round(ry + lx * sinA + ly * cosA)
-    };
-  }
-
-  function drawGridLine(x0, y0, x1, y1, fill, ch, chColor, alpha) {
-    var dx = x1 - x0;
-    var dy = y1 - y0;
-    var steps = Math.max(Math.abs(dx), Math.abs(dy));
-    if (steps === 0) {
-      plotCell(x0, y0, fill, ch, chColor, alpha);
-      return;
-    }
-    for (var i = 0; i <= steps; i++) {
-      var t = i / steps;
-      plotCell(
-        Math.round(x0 + dx * t),
-        Math.round(y0 + dy * t),
-        fill,
-        ch,
-        chColor,
-        alpha
-      );
-    }
-  }
-
-  function plotBlock2x2(gx, gy, fill, ch, chColor, alpha) {
-    plotCell(gx, gy, fill, ch, chColor, alpha);
-    plotCell(gx + 1, gy, fill, ch, chColor, alpha);
-    plotCell(gx, gy + 1, fill, ch, chColor, alpha);
-    plotCell(gx + 1, gy + 1, fill, ch, chColor, alpha);
-  }
-
-  function directionalSlash(angle) {
-    var a = normalizeAngle(angle);
-    var absA = Math.abs(a);
-    if (absA < 0.35 || absA > 2.79) return "-";
-    if (Math.abs(absA - Math.PI / 2) < 0.35) return "|";
-    return (a > 0 && a < Math.PI / 2) || (a < -Math.PI / 2) ? "\\" : "/";
-  }
-
-  // Render Robot Kind 1: Heavy Articulated 4-Legged Walker (distinct spider/quadruped robotics silhouette)
-  function drawQuadruped(r, pal) {
-    var cosA = Math.cos(r.angle);
-    var sinA = Math.sin(r.angle);
-
-    // 1. Four wide-stance mechanical legs (hip servo -> knee actuator -> 2x2 foot pad)
-    var legConfigs = [
-      { lx: 5.0, ly: -2.8, reachX: 4.5, reachY: -7.5, side: -1, phaseOffset: 0 },
-      { lx: 5.0, ly: 2.8, reachX: 4.5, reachY: 7.5, side: 1, phaseOffset: Math.PI },
-      { lx: -5.0, ly: -2.8, reachX: -4.5, reachY: -7.5, side: -1, phaseOffset: Math.PI },
-      { lx: -5.0, ly: 2.8, reachX: -4.5, reachY: 7.5, side: 1, phaseOffset: 0 }
-    ];
-
-    for (var i = 0; i < legConfigs.length; i++) {
-      var lc = legConfigs[i];
-      var p = r.gaitPhase + lc.phaseOffset;
-      var stride = Math.sin(p) * 3.0;
-      var lift = Math.max(0, Math.cos(p));
-
-      var hip = toWorld(r.x, r.y, cosA, sinA, lc.lx, lc.ly);
-      var knee = toWorld(
-        r.x,
-        r.y,
-        cosA,
-        sinA,
-        lc.lx + lc.reachX * 0.45 + stride * 0.45,
-        lc.reachY * (0.68 - lift * 0.08)
-      );
-      var foot = toWorld(
-        r.x,
-        r.y,
-        cosA,
-        sinA,
-        lc.lx + lc.reachX * 0.75 + stride,
-        lc.reachY * (1.05 - lift * 0.1)
-      );
-
-      // Thick 2-link mechanical leg struts
-      drawGridLine(hip.x, hip.y, knee.x, knee.y, pal.c3, "/", pal.inkLight, 0.96);
-      drawGridLine(hip.x + 1, hip.y, knee.x + 1, knee.y, pal.c2, "X", pal.inkMuted, 0.92);
-      drawGridLine(knee.x, knee.y, foot.x, foot.y, pal.c4, ":", pal.inkDark, 0.96);
-
-      // Knee servo housing (warm orange actuator highlight on front knees)
-      var kneeColor = lc.lx > 0 ? pal.o2 : pal.c5;
-      plotBlock2x2(knee.x, knee.y, kneeColor, "S", pal.inkDark, 1);
-
-      // 2x2 articulated foot pad
-      var footFill = lift > 0.35 ? pal.c6 : pal.c2;
-      plotBlock2x2(foot.x, foot.y, footFill, "o", lift > 0.35 ? pal.inkDark : pal.inkLight, 1);
-    }
-
-    // 2. Segmented mechanical chassis with narrow articulated waist (-7..+6)
-    for (var lx = -7; lx <= 6; lx++) {
-      // Hourglass mechanical chassis: wide at front/rear hip mounts, narrow waist at lx = -1..0
-      var halfW = 3;
-      if (lx === -1 || lx === 0) halfW = 1;
-      else if (lx === -7 || lx === 6) halfW = 2;
-
-      for (var ly = -halfW; ly <= halfW; ly++) {
-        var wp = toWorld(r.x, r.y, cosA, sinA, lx, ly);
-        var fill = pal.c4;
-        var ch = "X";
-        var chCol = pal.inkDark;
-
-        if (lx === -1 || lx === 0) {
-          // Exposed spine universal joint
-          fill = pal.c2;
-          ch = "=";
-          chCol = pal.inkLight;
-        } else if (Math.abs(ly) === halfW) {
-          fill = pal.c2;
-          ch = "S";
-          chCol = pal.inkLight;
-        } else if (lx >= 2 && lx <= 4 && Math.abs(ly) <= 1) {
-          // Thermal processor core (burnt orange)
-          fill = (lx + ly) % 2 === 0 ? pal.o2 : pal.o1;
-          ch = lx === 3 && ly === 0 ? "8" : "%";
-          chCol = pal.inkDark;
-        } else if (lx <= -3 && Math.abs(ly) <= 1) {
-          // Rear battery & compute module
-          fill = (lx + ly) % 2 === 0 ? pal.c6 : pal.c5;
-          ch = "S";
-          chCol = pal.inkDark;
+  return window.createRoamingRobot(listen, {
+    camYaw: 0.72,
+    camPitch: 0.44,
+    targetY: 0.44,
+    height: 0.62,
+    duty: 0.75,
+    glyphMode: true,
+    zoom: 0.82,
+    box: { w: 1.12, h: 0.96, d: 0.64 },
+    envelope: [[1.08, 0.78], [0.95, 1.0], [0.6, 1.05], [0, 1.25]],
+    poses: {
+      sit:   { y: 0.42, pitch: 0.34,  ox: -0.08, ff: 0.06, mf: 0, hf: 0.16,  fz: 0.04 },
+      lie:   { y: 0.22, pitch: 0,     ox: 0,     ff: 0.04, mf: 0, hf: -0.04, fz: 0.20 },
+      bow:   { y: 0.42, pitch: -0.26, ox: 0.06,  ff: 0.30, mf: 0, hf: -0.04, fz: 0.05 },
+      sniff: { y: 0.50, pitch: -0.14, ox: 0.05,  ff: 0.06, mf: 0, hf: 0,     fz: 0.02 }
+    },
+    legs: [
+      { hx:  0.42, hy: -0.02, hz:  0.34, side:  1, row: 0, fx:  0.66, fz:  0.88, offset: 0.25 },
+      { hx:  0.42, hy: -0.02, hz: -0.34, side: -1, row: 0, fx:  0.66, fz: -0.88, offset: 0.75 },
+      { hx: -0.42, hy: -0.02, hz:  0.34, side:  1, row: 2, fx: -0.66, fz:  0.88, offset: 0.0  },
+      { hx: -0.42, hy: -0.02, hz: -0.34, side: -1, row: 2, fx: -0.66, fz: -0.88, offset: 0.5  }
+    ],
+    build: function (g) {
+      // Hourglass mechanical chassis: front thermal-core housing, narrow spine waist, rear battery block.
+      var FRONT = g.roundedBox(2400, 0.32, 0.15, 0.36, 4.0, function (x, y, z) {
+        if (y > 0.3 && Math.abs(x) < 0.52 && Math.abs(z) < 0.48) {
+          return Math.abs(x) < 0.22 && Math.abs(z) < 0.22 ? g.M_CORE_HOT : g.M_CORE;
         }
-        plotCell(wp.x, wp.y, fill, ch, chCol, 1);
-      }
-    }
+        if (Math.abs(z) > 0.82) return g.M_SEAM;
+        if (y < -0.55) return g.M_DARK;
+        return g.M_PLAIN;
+      });
+      var WAIST = g.roundedBox(700, 0.16, 0.10, 0.15, 4.5, function () { return g.M_WAIST; });
+      var REAR = g.roundedBox(2000, 0.30, 0.14, 0.34, 4.0, function (x, y, z) {
+        if (y > 0.35 && Math.abs(x) < 0.55 && Math.abs(z) < 0.55) return g.M_JOINT;
+        if (Math.abs(z) > 0.82) return g.M_SEAM;
+        if (y < -0.55) return g.M_DARK;
+        return g.M_PLAIN;
+      });
+      // Pivoting sensor turret with thermal aperture (M_LENS dims when resting) & stereo optics.
+      var NECK = g.tube(8, 12, 0.06, 0.055, g.M_WAIST);
+      var HEAD = g.roundedBox(1600, 0.20, 0.13, 0.24, 4.2, function (x, y, z) {
+        if (x > 0.65 && Math.abs(y) < 0.38 && Math.abs(z) < 0.34) return g.M_LENS;
+        if (x > 0.60 && Math.abs(z) > 0.55 && Math.abs(y) < 0.42) return g.M_FOOT;
+        if (y > 0.45 && z < -0.25 && x > 0) return g.M_OPTIC;
+        if (y < -0.5) return g.M_DARK;
+        return g.M_PLAIN;
+      });
+      // Heavy articulated legs: thick struts, orange front knee housings, chunky foot pads.
+      var FEMUR = g.tube(24, 12, 0.068, 0.054, g.M_VENT);
+      var TIBIA = g.tube(28, 10, 0.052, 0.036, g.M_VENT);
+      var HIP = g.sphere(140, 0.085, g.M_JOINT);
+      var KNEE_FRONT = g.roundedBox(220, 0.095, 0.095, 0.095, 3.2, function () { return g.M_CORE; });
+      var KNEE_REAR = g.roundedBox(220, 0.095, 0.095, 0.095, 3.2, function () { return g.M_JOINT; });
+      var FOOT = g.roundedBox(180, 0.085, 0.055, 0.085, 3.0, function () { return g.M_FOOT; });
+      var L1 = 0.56, L2 = 0.68;
 
-    // 3. Pivoting sensor turret head (lx = 7..10)
-    var headAngle = r.angle + r.turretAngle;
-    var hCos = Math.cos(headAngle);
-    var hSin = Math.sin(headAngle);
-    var neckPos = toWorld(r.x, r.y, cosA, sinA, 6.8, 0);
+      return {
+        draw: function (a) {
+          var B = a.B, O = a.O, clamp = a.clamp;
+          a.dl(FRONT, B[0], B[1], B[2], a.toWorld(B, O, 0.30, 0, 0));
+          a.dl(WAIST, B[0], B[1], B[2], a.toWorld(B, O, -0.02, -0.01, 0));
+          a.dl(REAR, B[0], B[1], B[2], a.toWorld(B, O, -0.34, 0, 0));
 
-    for (var hx = 0; hx <= 3; hx++) {
-      var hHalf = hx === 0 || hx === 3 ? 1 : 2;
-      for (var hy = -hHalf; hy <= hHalf; hy++) {
-        var hp = toWorld(neckPos.x, neckPos.y, hCos, hSin, hx, hy);
-        var hFill = pal.c5;
-        var hCh = "X";
-        var hCol = pal.inkDark;
+          var Ts = a.duty / a.gaitF;
+          var lift = 0.16 * clamp(a.gaitMag / 0.25, 0, 1);
+          for (var i = 0; i < a.legs.length; i++) {
+            var L = a.legs[i];
+            var ph = (a.phase + L.offset) % 1;
+            var fdx = -(a.bot.v + a.bot.w * L.fz) * Ts;
+            var fdz = a.bot.w * L.fx * Ts;
+            var fl = Math.hypot(fdx, fdz);
+            if (fl > 0.55) { fdx *= 0.55 / fl; fdz *= 0.55 / fl; }
+            var u, fy = 0;
+            if (ph < a.duty) {
+              u = 0.5 - ph / a.duty;
+            } else {
+              var sw = (ph - a.duty) / (1 - a.duty);
+              u = -0.5 + sw * sw * (3 - 2 * sw);
+              fy = lift * Math.sin(Math.PI * sw);
+            }
+            var fx = L.fx + a.legFx[i] - fdx * u;
+            var fz = L.fz + a.legFz[i] + L.side * a.crouch * 0.04 - fdz * u;
+            var hip = a.toWorld(B, O, L.hx, L.hy, L.hz);
+            var foot = [fx, fy + a.legLift[i] + 0.055, fz];
 
-        if (hx === 2 && Math.abs(hy) === 2) {
-          // Wide-baseline stereo camera lenses
-          hFill = pal.c6;
-          hCh = "o";
-          hCol = pal.inkDark;
-        } else if (hx === 2 && hy === 0) {
-          // Thermal camera aperture
-          hFill = pal.o2;
-          hCh = "8";
-          hCol = pal.inkDark;
-        } else if (hx === 1 && hy === -1) {
-          hFill = pal.b1;
-          hCh = "%";
-          hCol = pal.inkLight;
+            // Wide heavy mech IK: knees arch upward and outward
+            var vx = foot[0] - hip[0], vz = foot[2] - hip[2], vy = foot[1] - hip[1];
+            var d = Math.sqrt(vx * vx + vz * vz);
+            var r = Math.min(L1 + L2 - 0.01, Math.sqrt(d * d + vy * vy));
+            var a1 = Math.atan2(vy, d) + Math.acos(clamp((L1 * L1 + r * r - L2 * L2) / (2 * L1 * r), -1, 1));
+            var hxn = vx / (d || 1), hzn = vz / (d || 1);
+            var knee = [
+              hip[0] + hxn * Math.cos(a1) * L1,
+              hip[1] + Math.sin(a1) * L1,
+              hip[2] + hzn * Math.cos(a1) * L1
+            ];
+            var fb = a.segBasis(hip, knee), tb = a.segBasis(knee, foot);
+            a.dl(FEMUR, fb[0], fb[1], fb[2], hip);
+            a.dl(TIBIA, tb[0], tb[1], tb[2], knee);
+            a.dl(HIP, a.IDENT_A, a.IDENT_B, a.IDENT_C, hip);
+            a.dl(L.row === 0 ? KNEE_FRONT : KNEE_REAR, a.IDENT_A, a.IDENT_B, a.IDENT_C, knee);
+            a.dl(FOOT, a.IDENT_A, a.IDENT_B, a.IDENT_C, foot);
+          }
+
+          // Pivoting turret head
+          var neckBase = a.toWorld(B, O, 0.50, 0.10, 0);
+          var neckTop = a.toWorld(B, O, 0.60, 0.24, 0);
+          var nb = a.segBasis(neckBase, neckTop);
+          a.dl(NECK, nb[0], nb[1], nb[2], neckBase);
+          var cyh = Math.cos(a.headYaw), syh = Math.sin(a.headYaw);
+          var cph = Math.cos(a.headPitch), sph = Math.sin(a.headPitch);
+          var ha = [cph * cyh, sph, -cph * syh];
+          var hb = [-sph * cyh, cph, sph * syh];
+          var hc = [syh, 0, cyh];
+          var hcen = [neckTop[0] + ha[0] * 0.06, neckTop[1] + 0.04, neckTop[2] + ha[2] * 0.06];
+          a.setHead(a.pw(hcen));
+          a.dl(HEAD, ha, hb, hc, hcen);
         }
-        plotCell(hp.x, hp.y, hFill, hCh, hCol, 1);
-      }
-    }
-
-    bodyEnd = robotCells.length;
-
-    // 4. Sweeping thermal scan cone ahead of sensor turret
-    var coneLen = r.scanning > 0 ? 13 : 9;
-    var sweep = Math.sin(r.scanPhase * 3.0) * 0.28;
-    var leftEdge = headAngle + sweep - 0.36;
-    var rightEdge = headAngle + sweep + 0.36;
-    for (var d = 4; d <= coneLen; d += 2) {
-      var lxRay = Math.round(neckPos.x + Math.cos(leftEdge) * d);
-      var lyRay = Math.round(neckPos.y + Math.sin(leftEdge) * d);
-      var rxRay = Math.round(neckPos.x + Math.cos(rightEdge) * d);
-      var ryRay = Math.round(neckPos.y + Math.sin(rightEdge) * d);
-      plotCell(lxRay, lyRay, null, directionalSlash(leftEdge), pal.inkMuted, 0.72);
-      plotCell(rxRay, ryRay, null, directionalSlash(rightEdge), pal.inkMuted, 0.72);
-
-      // Arc sample points inside the thermal frustum
-      var midX = Math.round(neckPos.x + Math.cos(headAngle + sweep) * d);
-      var midY = Math.round(neckPos.y + Math.sin(headAngle + sweep) * d);
-      plotCell(
-        midX,
-        midY,
-        d === coneLen - 1 && r.scanning > 0 ? pal.o1 : null,
-        ":",
-        r.scanning > 0 ? pal.o2 : pal.inkFaint,
-        0.75
-      );
-    }
-  }
-
-
-  function safeLimit(cell) {
-    var rect = canvas.getBoundingClientRect(), bottom = H - cell;
-    fades = [];
-    for (var i = 0; i < avoidEls.length; i++) {
-      var b = avoidEls[i].getBoundingClientRect();
-      if (!b.width || !b.height) continue;
-      var f = { x0: b.left - rect.left - 8, y0: b.top - rect.top - 8,
-                x1: b.right - rect.left + 8, y1: b.bottom - rect.top + 8 };
-      fades.push(f);
-      bottom = Math.min(bottom, f.y0 - cell * 4);
-    }
-    return bottom;
-  }
-
-  function layout() {
-    var rect = canvas.getBoundingClientRect();
-    var oldW = W, oldH = H, oldCell = CELL;
-    W = Math.max(1, Math.round(rect.width)); H = Math.max(1, Math.round(rect.height));
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    var available = safeLimit(8);
-    // Original desktop grain is 11 px. Scale down only as far as the viewport needs.
-    CELL = Math.max(4, Math.min(11, Math.floor((W - 24) / 39), Math.floor((available - 16) / 29)));
-    limit = safeLimit(CELL);
-    cols = Math.ceil(W / CELL); rows = Math.ceil(H / CELL);
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    dim = new Float32Array(cols * rows).fill(1);
-    var pad = CELL * 4;
-    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
-      var px = (x + 0.5) * CELL, py = (y + 0.5) * CELL;
-      for (var i = 0; i < fades.length; i++) {
-        var f = fades[i];
-        var d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.y0 - py, 0, py - f.y1));
-        var k = clamp(d / pad, 0, 1);
-        k = k * k * (3 - 2 * k);
-        dim[y * cols + x] = Math.min(dim[y * cols + x], k);
-      }
-    }
-    if (!initialized) {
-      initialized = true;
-      r.x = W * (W < 700 ? 0.46 : 0.57) / CELL;
-      r.y = limit * 0.48 / CELL;
-      chooseTarget();
-    } else {
-      var sx = oldW && oldH ? W / oldW : 1, sy = oldW && oldH ? H / oldH : 1;
-      var mapx = function (x) { return x * oldCell * sx / CELL; };
-      var mapy = function (y) { return y * oldCell * sy / CELL; };
-      r.x = mapx(r.x); r.y = mapy(r.y);
-      traces.length = 0; ripples.length = 0;
-      chooseTarget();
-    }
-  }
-
-  function chooseTarget() {
-    direction *= -1;
-    r.tx = (direction > 0 ? W * (W < 700 ? 0.53 : 0.66) : W * (W < 700 ? 0.43 : 0.40)) / CELL;
-    r.ty = (limit * (0.43 + Math.random() * 0.12)) / CELL;
-    beacon = {
-      x: Math.round(clamp(r.tx + direction * 17, 3, cols - 4)),
-      y: Math.round(clamp(r.ty, 3, Math.floor(limit / CELL) - 4))
-    };
-  }
-
-  function update(dt) {
-    t += dt;
-    r.scanPhase += dt;
-    for (var i = traces.length - 1; i >= 0; i--) {
-      traces[i].life -= dt * 0.4;
-      if (traces[i].life <= 0) traces.splice(i, 1);
-    }
-    for (var j = ripples.length - 1; j >= 0; j--) {
-      ripples[j].r += dt * 4;
-      if (ripples[j].r >= ripples[j].max) ripples.splice(j, 1);
-    }
-    var following = pointer.active && (pointer.mouse || t - pointer.at < 4);
-    var tx = following ? pointer.x : r.tx;
-    var ty = following ? pointer.y : r.ty;
-    var dx = tx - r.x, dy = ty - r.y, dist = Math.hypot(dx, dy);
-    if (r.scanning > 0) {
-      r.scanning -= dt;
-      r.turretAngle = Math.sin(r.scanPhase * 5) * 0.45;
-      if (r.scanning <= 0) {
-        r.scanning = 0;
-        chooseTarget();
-      }
-    } else if (dist > 2) {
-      var desired = Math.atan2(dy, dx);
-      var diff = normalizeAngle(desired - r.angle);
-      r.angle = normalizeAngle(r.angle + clamp(diff, -1.65 * dt, 1.65 * dt));
-      var look = diff;
-      if (following) look = Math.atan2(pointer.y - r.y, pointer.x - r.x) - r.angle;
-      r.turretAngle += (clamp(normalizeAngle(look), -0.65, 0.65) - r.turretAngle) * Math.min(1, dt * 6);
-      var speed = 5.2 * clamp(dist / 4, 0.3, 1) * (1 - Math.min(0.55, Math.abs(diff) * 0.35));
-      var travel = Math.min(dist, speed * dt);
-      r.x += Math.cos(r.angle) * travel;
-      r.y += Math.sin(r.angle) * travel;
-      r.gaitPhase += travel * 0.85;
-      r.step += travel;
-      if (r.step >= 2.2) {
-        r.step = 0;
-        var side = Math.floor(r.gaitPhase) % 2 === 0 ? 1 : -1;
-        var fp = toWorld(r.x, r.y, Math.cos(r.angle), Math.sin(r.angle), -5.5, side * 6.5);
-        traces.push({ x: fp.x, y: fp.y, life: 1 });
-        if (traces.length > 80) traces.shift();
-      }
-    } else if (following) {
-      r.turretAngle += (0 - r.turretAngle) * Math.min(1, dt * 6);
-    } else {
-      r.scanning = 1.15;
-      if (beacon) ripples.push({ x: beacon.x, y: beacon.y, r: 1.5, max: 8 });
-      found++;
-      if (countEl) countEl.textContent = (found < 10 ? '0' : '') + found % 100;
-      beacon = null;
-    }
-  }
-
-  function label() {
-    var value = reduce ? 'still' : r.scanning > 0 ? 'scan' :
-      (pointer.active && (pointer.mouse || t - pointer.at < 4) ? 'follow' : 'walk');
-    if (stateEl && stateEl.textContent !== value) stateEl.textContent = value;
-  }
-
-  function render() {
-    if (disposed) return;
-    cells.clear();
-    for (var i = 0; i < traces.length; i++) {
-      var tr = traces[i];
-      store(tr.x | 0, tr.y | 0, null, '.', pal.inkFaint, tr.life * 0.78);
-    }
-    for (var j = 0; j < ripples.length; j++) {
-      var rp = ripples[j], steps = Math.max(12, Math.floor(rp.r * 5.5));
-      for (var s = 0; s < steps; s++) {
-        var a = s / steps * Math.PI * 2;
-        store(Math.round(rp.x + Math.cos(a) * rp.r), Math.round(rp.y + Math.sin(a) * rp.r),
-          null, directionalSlash(a), pal.o2, (1 - rp.r / rp.max) * 0.75);
-      }
-    }
-    if (beacon) {
-      store(beacon.x, beacon.y, pal.o2, '8', pal.inkDark, 0.95);
-    }
-
-    // Capture the body and legs separately from the projected sensor cone.
-    robotCells = [];
-    collecting = true;
-    drawQuadruped(r, pal);
-    collecting = false;
-    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (var n = 0; n < bodyEnd; n++) {
-      var c = robotCells[n];
-      x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y);
-      x1 = Math.max(x1, c.x + 1); y1 = Math.max(y1, c.y + 1);
-    }
-    var dx = 0, dy = 0;
-    if ((y1 * CELL) > limit) dy = Math.floor(limit / CELL) - y1;
-    else if (y0 < 1) dy = 1 - y0;
-    if (x0 < 1) dx = 1 - x0;
-    else if (x1 > Math.floor(W / CELL) - 1) dx = Math.floor(W / CELL) - 1 - x1;
-    if (dx || dy) {
-      r.x += dx; r.y += dy;
-      // Sliding along an edge: steer toward the target without accumulating
-      // an unreachable position outside the visible area.
-    }
-    bounds = { minX: (x0 + dx) * CELL, minY: (y0 + dy) * CELL,
-               maxX: (x1 + dx) * CELL, maxY: (y1 + dy) * CELL, limit: limit };
-
-    for (var k = 0; k < robotCells.length; k++) {
-      var p = robotCells[k];
-      var px = p.x + dx, py = p.y + dy;
-      if (k >= bodyEnd && ((py + 1) * CELL > limit)) continue;
-      store(px, py, p.fill, p.ch, p.color, p.alpha);
-    }
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.font = '400 ' + Math.max(4, CELL * 8.5 / 11) + 'px "Geist Mono", ui-monospace, monospace';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    cells.forEach(function (c, idx) {
-      var d = dim[idx];
-      if (d <= 0) return;
-      ctx.globalAlpha = c.alpha * d;
-      var color = c.color || pal.inkLight;
-      if (c.fill) {
-        ctx.fillStyle = c.fill;
-        ctx.fillRect(c.x * CELL, c.y * CELL, CELL - 1, CELL - 1);
-        var ck = c.fill;
-        if (!contrastCache[ck]) {
-          var lbg = luminance(pal.bg), lfg = luminance(pal.inkLight), lf = luminance(c.fill);
-          var cb = (Math.max(lbg, lf) + 0.05) / (Math.min(lbg, lf) + 0.05);
-          var cf = (Math.max(lfg, lf) + 0.05) / (Math.min(lfg, lf) + 0.05);
-          contrastCache[ck] = cb >= cf ? pal.bg : pal.inkLight;
-        }
-        color = contrastCache[ck];
-      }
-      if (c.ch) {
-        ctx.fillStyle = color;
-        ctx.fillText(c.ch, c.x * CELL + (CELL - 1) / 2, c.y * CELL + (CELL - 1) / 2);
-      }
-    });
-    ctx.globalAlpha = 1;
-    label();
-  }
-
-  function frame(now) {
-    raf = 0;
-    if (!running || disposed) return;
-    var dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) : 1 / 60;
-    last = now;
-    update(dt);
-    render();
-    raf = requestAnimationFrame(frame);
-  }
-  function start() {
-    if (disposed || document.hidden || reduce || running) return;
-    running = true; last = 0;
-    raf = requestAnimationFrame(frame);
-  }
-  function stop() {
-    running = false;
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-  }
-
-  function point(e, mouse) {
-    var rect = canvas.getBoundingClientRect();
-    pointer.x = clamp(e.clientX - rect.left, 0, W) / CELL;
-    pointer.y = clamp(e.clientY - rect.top, 0, limit) / CELL;
-    // Targets also stay within the area where the whole walker fits.
-    pointer.x = clamp(pointer.x, Math.min(cols / 2, 15), Math.max(cols / 2, cols - 15));
-    pointer.y = clamp(pointer.y, Math.min(limit / CELL / 2, 11), Math.max(limit / CELL / 2, limit / CELL - 11));
-    pointer.active = true; pointer.mouse = mouse; pointer.at = t;
-  }
-  var host = canvas.closest('[data-robot-host]') || document;
-  listen(host, 'pointermove', function (e) {
-    if (e.pointerType === 'touch') return;
-    point(e, true);
-  });
-  listen(host, 'pointerleave', function () { pointer.active = false; });
-  listen(host, 'pointerdown', function (e) {
-    if (e.target.closest && e.target.closest('a, button, input, label, summary, nav, header, [data-robot-avoid]')) return;
-    point(e, false);
-    if (!reduce) {
-      ripples.push({ x: pointer.x, y: pointer.y, r: 1.5, max: 8 });
-      if (ripples.length > 12) ripples.shift();
+      };
     }
   });
-  function scheduleLayout() {
-    clearTimeout(rt);
-    rt = setTimeout(function () { if (!disposed) { layout(); render(); } }, 80);
-  }
-  listen(window, 'resize', scheduleLayout);
-  if (window.ResizeObserver) {
-    observer = new ResizeObserver(scheduleLayout);
-    avoidEls.forEach(function (el) { observer.observe(el); });
-  }
-  listen(document, 'ah:theme', function () { readPalette(); render(); });
-  listen(document, 'visibilitychange', function () { if (document.hidden) stop(); else start(); });
-  if (mq && mq.addEventListener) listen(mq, 'change', function (e) {
-    reduce = e.matches;
-    if (reduce) { stop(); render(); } else start();
-  });
-
-  readPalette();
-  layout();
-  if (countEl) countEl.textContent = '00';
-  render();
-  start();
-  canvas.classList.add('is-on');
-
-  window.AH_ROBOT = {
-    step: function (n) { for (var i = 0; i < n; i++) update(1 / 60); render(); },
-    stop: stop, start: start,
-    state: function () { return { t: t, found: found, state: stateEl && stateEl.textContent, bounds: bounds }; }
-  };
-  return function () {
-    disposed = true;
-    stop();
-    clearTimeout(rt);
-    if (observer) observer.disconnect();
-  };
 }

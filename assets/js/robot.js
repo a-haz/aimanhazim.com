@@ -27,7 +27,7 @@
  * optional [data-robot-avoid] elements: the field fades out behind them so
  * the text stays readable.
  */
-function startDogRobot(listen) {
+function createRoamingRobot(listen, spec) {
   'use strict';
 
   var canvas = document.querySelector('canvas[data-robot]');
@@ -64,7 +64,7 @@ function startDogRobot(listen) {
   function css(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a == null ? 1 : a) + ')'; }
 
   /* ---------------------------------------------------------- materials */
-  var M_PLAIN = 0, M_SEAM = 1, M_JOINT = 2, M_LENS = 3, M_VENT = 4, M_FOOT = 5, M_DARK = 6;
+  var M_PLAIN = 0, M_SEAM = 1, M_JOINT = 2, M_LENS = 3, M_VENT = 4, M_FOOT = 5, M_DARK = 6, M_CORE = 7, M_CORE_HOT = 8, M_WAIST = 9, M_OPTIC = 10;
   var K_ROBOT = 1, K_FLOOR = 2, K_WALL = 3, K_HEAT = 4, K_HAZE = 5;
 
   /* A point set: local positions, normals and a material per point. */
@@ -136,38 +136,47 @@ function startDogRobot(listen) {
     }
     return s;
   }
-  var BODY = roundedBox(4800, 0.56, 0.13, 0.22, 4.4, function (x, y, z) {
+  var custom = spec ? spec.build({ roundedBox: roundedBox, tube: tube, sphere: sphere, cyl: cyl, PointSet: PointSet, M_PLAIN: M_PLAIN, M_SEAM: M_SEAM, M_JOINT: M_JOINT, M_LENS: M_LENS, M_VENT: M_VENT, M_FOOT: M_FOOT, M_DARK: M_DARK, M_CORE: M_CORE, M_CORE_HOT: M_CORE_HOT, M_WAIST: M_WAIST, M_OPTIC: M_OPTIC }) : null;
+  var BODY = custom ? null : roundedBox(4800, 0.56, 0.13, 0.22, 4.4, function (x, y, z) {
     if (Math.abs(z) > 0.82 && Math.abs(y) < 0.4 && x > -0.5 && x < 0.3 && ((x * 16 + 16) | 0) % 2 === 0) return M_VENT;
     if (Math.abs(x - 0.62) < 0.03 || Math.abs(x + 0.62) < 0.03) return M_SEAM;
     if (y < -0.55) return M_DARK;
     return M_PLAIN;
   });
-  var DECK = roundedBox(1400, 0.3, 0.03, 0.12, 6, function (x, y) { return y > 0.6 && Math.abs(x) < 0.8 && ((x * 10 + 10) | 0) % 3 === 0 ? M_SEAM : M_PLAIN; });
-  var BELLY = roundedBox(900, 0.26, 0.035, 0.12, 6, function () { return M_DARK; });
-  var MAST = tube(14, 12, 0.04, 0.036, M_DARK);
-  var HEAD = roundedBox(1900, 0.15, 0.08, 0.13, 6, function (x, y, z) {
+  var DECK = custom ? null : roundedBox(1400, 0.3, 0.03, 0.12, 6, function (x, y) { return y > 0.6 && Math.abs(x) < 0.8 && ((x * 10 + 10) | 0) % 3 === 0 ? M_SEAM : M_PLAIN; });
+  var BELLY = custom ? null : roundedBox(900, 0.26, 0.035, 0.12, 6, function () { return M_DARK; });
+  var MAST = custom ? null : tube(14, 12, 0.04, 0.036, M_DARK);
+  var HEAD = custom ? null : roundedBox(1900, 0.15, 0.08, 0.13, 6, function (x, y, z) {
     if (x > 0.7 && Math.abs(y) < 0.55) return M_DARK;
     if (Math.abs(y - 0.0) < 0.06 && x < 0.6) return M_SEAM;
     return M_PLAIN;
   });
-  var LENS = cyl(6, 18, 6, 0.064, M_DARK, M_LENS);
-  var ANT = tube(34, 4, 0.012, 0.009, M_DARK);
-  var ANT_TIP = sphere(60, 0.03, M_JOINT);
-  var MOTOR = cyl(8, 22, 5, 0.12, M_JOINT, M_PLAIN);
-  var THIGH = tube(36, 12, 0.066, 0.05, M_PLAIN);
-  var KNEE = cyl(5, 16, 3, 0.074, M_JOINT, M_JOINT);
-  var SHANK = tube(40, 9, 0.042, 0.03, M_PLAIN);
-  var FOOT = sphere(140, 0.06, M_FOOT);
-  var L1 = 0.55, L2 = 0.6, HEIGHT = 0.95;
+  var LENS = custom ? null : cyl(6, 18, 6, 0.064, M_DARK, M_LENS);
+  var ANT = custom ? null : tube(34, 4, 0.012, 0.009, M_DARK);
+  var ANT_TIP = custom ? null : sphere(60, 0.03, M_JOINT);
+  var MOTOR = custom ? null : cyl(8, 22, 5, 0.12, M_JOINT, M_PLAIN);
+  var THIGH = custom ? null : tube(36, 12, 0.066, 0.05, M_PLAIN);
+  var KNEE = custom ? null : cyl(5, 16, 3, 0.074, M_JOINT, M_JOINT);
+  var SHANK = custom ? null : tube(40, 9, 0.042, 0.03, M_PLAIN);
+  var FOOT = custom ? null : sphere(140, 0.06, M_FOOT);
+  var L1 = 0.55, L2 = 0.6, HEIGHT = spec && spec.height != null ? spec.height : 0.95;
 
   // hips (body local) and where each foot rests (x forward, z out to the side)
-  var LEGS = [];
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (l, i) {
-    LEGS.push({ hx: l[0] * 0.43, hy: -0.05, hz: l[1] * 0.23, pz: l[1] * 0.33, side: l[1], fx: l[0] * 0.47, fz: l[1] * 0.34 });
-  });
-  // a walk, one foot at a time: left hind, left fore, right hind, right fore
   var LEG_OFFSET = [0.25, 0.75, 0, 0.5];
-  var DUTY = 0.75;
+  var LEGS = spec && spec.legs ? spec.legs : (function () {
+    var list = [];
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (l, i) {
+      list.push({ hx: l[0] * 0.43, hy: -0.05, hz: l[1] * 0.23, pz: l[1] * 0.33, side: l[1], row: l[0] > 0 ? 0 : 2, fx: l[0] * 0.47, fz: l[1] * 0.34, offset: LEG_OFFSET[i] });
+    });
+    return list;
+  })();
+  var NLEGS = LEGS.length;
+  var DUTY = spec && spec.duty != null ? spec.duty : 0.75;
+  var BOX = spec && spec.box ? spec.box : { w: 0.9, h: 1.45, d: 0.25 };
+  // height and depth of the body, head and feet, including the parts that rise
+  // on screen when the robot turns its far side toward the back of the floor
+  var ENVELOPE = spec && spec.envelope ? spec.envelope : [[1.65, 0.55], [1.4, 0.75], [0.95, 0.7], [0, 0.8]];
+  var GLYPH_MODE = !!(spec && spec.glyphMode);
   var ant = { x: 0, v: 0 };
   var headNow = [0.42, HEIGHT + 0.4, 0];
 
@@ -208,7 +217,9 @@ function startDogRobot(listen) {
   var route = null;        // { pts: [[x, z], ...], kind: 'wander' | 'go' | 'pointer' | 'sniff', since, tries }
   var stateName = 'explore', stateUntil = 0, look = null, lookUntil = 0;
   var headYaw = 0, headPitch = -0.25, hyV = 0, hpV = 0;
-  var camYaw = 0.95, camPitch = 0.24;
+  var baseCamYaw = spec && spec.camYaw != null ? spec.camYaw : 0.95;
+  var baseCamPitch = spec && spec.camPitch != null ? spec.camPitch : 0.24;
+  var camYaw = baseCamYaw, camPitch = baseCamPitch;
   // walk: the pointer is over open floor, so the robot goes after it
   var pointer = { x: 0, y: 0, active: false, mouse: false, at: -99, moved: -99, rx: -1e3, ry: -1e3, walk: false, planned: -99, target: null };
   var crouch = 0;
@@ -216,28 +227,28 @@ function startDogRobot(listen) {
   // act is what it is doing in place: wake, sit, lie, stretch or sniff
   var pose = { sit: 0, lie: 0, bow: 0, sniff: 0 }, act = null;
   var quietAt = 0, restNext = 30, lens = 0.2, prints = [], marker = null, readPt = null, revisit = false;
-  var legFx = [0, 0, 0, 0], legFz = [0, 0, 0, 0], legLift = [0, 0, 0, 0], legPh = [0, 0, 0, 0], bodyOx = 0;
+  var legFx = new Float32Array(NLEGS), legFz = new Float32Array(NLEGS), legLift = new Float32Array(NLEGS), legPh = new Float32Array(NLEGS), bodyOx = 0;
   // body height, pitch, shift and where the feet go (front, hind) for each pose
-  var POSES = {
-    sit: { y: 0.6, pitch: 0.48, ox: -0.12, ff: 0.03, hf: 0.27, fz: 0 },
-    lie: { y: 0.27, pitch: 0, ox: 0, ff: -0.04, hf: 0.04, fz: 0.03 },
-    bow: { y: 0.64, pitch: -0.4, ox: 0.04, ff: 0.36, hf: 0, fz: 0.02 },
-    sniff: { y: 0.84, pitch: -0.12, ox: 0.03, ff: 0.04, hf: 0, fz: 0 }
+  var POSES = spec && spec.poses ? spec.poses : {
+    sit: { y: 0.6, pitch: 0.48, ox: -0.12, ff: 0.03, mf: 0, hf: 0.27, fz: 0 },
+    lie: { y: 0.27, pitch: 0, ox: 0, ff: -0.04, mf: 0, hf: 0.04, fz: 0.03 },
+    bow: { y: 0.64, pitch: -0.4, ox: 0.04, ff: 0.36, mf: 0, hf: 0, fz: 0.02 },
+    sniff: { y: 0.84, pitch: -0.12, ox: 0.03, ff: 0.04, mf: 0, hf: 0, fz: 0 }
   };
   function startAct(name, dur) { act = { name: name, until: t + dur, at: t }; route = null; }
   function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
 
   /* --------------------------------------------------------------- layout */
   var W = 0, H = 0, dpr = 1, cell = 10, cols = 0, rows = 0, scale = 100, cx = 0, cy = 0;
-  var zbuf, lum, kind, mat, heatv, nxs, nys, dimv;
+  var zbuf, lum, kind, mat, heatv, nxs, nys, dimv, safeTop = 0, safeBottom = 0, bounds = null, disposed = false;
   // the text on the page (the counter sits in it) and the bottom bar: it fades out under them
   var avoidEls = document.querySelectorAll('[data-robot-avoid], header.top');
   var countEl = document.querySelector('[data-robot-count]');
   var stateEl = document.querySelector('[data-robot-state]');
-  var colors = {}, atlas = null, glyphs = '.:-=+*x#%@o/\\|', glyphIndex = {};
+  var colors = {}, atlas = null, glyphAtlas = null, glyphs = '.:-=+*x#%@o/\\|SX8', glyphIndex = {};
   for (var gi = 0; gi < glyphs.length; gi++) glyphIndex[glyphs[gi]] = gi;
   var LEVELS = 14;
-  var G_DOT = 0, G_COLON = 1, G_DASH = 2, G_PLUS = 4, G_STAR = 5, G_X = 6, G_HASH = 7, G_AT = 9, G_O = 10, G_SLASH = 11, G_BACK = 12, G_BAR = 13;
+  var G_DOT = 0, G_COLON = 1, G_DASH = 2, G_EQ = 3, G_PLUS = 4, G_STAR = 5, G_X = 6, G_HASH = 7, G_PCT = 8, G_AT = 9, G_O = 10, G_SLASH = 11, G_BACK = 12, G_BAR = 13, G_S = 14, G_BIGX = 15, G_8 = 16;
 
   function readColors() {
     var cs = getComputedStyle(html);
@@ -273,6 +284,23 @@ function startDogRobot(listen) {
       for (var i = 0; i < glyphs.length; i++) g.fillText(glyphs[i], i * gs + gs / 2, r * gs + gs / 2 + gs * 0.04);
     }
     atlas.gs = gs;
+    if (GLYPH_MODE) {
+      glyphAtlas = document.createElement('canvas');
+      glyphAtlas.width = gs * glyphs.length;
+      glyphAtlas.height = gs * (LEVELS + 4);
+      var gg = glyphAtlas.getContext('2d');
+      gg.font = '600 ' + Math.round(gs * 0.96) + 'px "Geist Mono", ui-monospace, monospace';
+      gg.textAlign = 'center'; gg.textBaseline = 'middle';
+      for (var lv = 0; lv < LEVELS; lv++) {
+        gg.fillStyle = colors.shade[lv];
+        for (var i2 = 0; i2 < glyphs.length; i2++) gg.fillText(glyphs[i2], i2 * gs + gs / 2, lv * gs + gs / 2 + gs * 0.04);
+      }
+      for (var hl = 0; hl < 4; hl++) {
+        gg.fillStyle = colors.heat[hl];
+        for (var i3 = 0; i3 < glyphs.length; i3++) gg.fillText(glyphs[i3], i3 * gs + gs / 2, (LEVELS + hl) * gs + gs / 2 + gs * 0.04);
+      }
+      glyphAtlas.gs = gs;
+    }
   }
 
   function layout() {
@@ -307,9 +335,12 @@ function startDogRobot(listen) {
     dimv = new Float32Array(n).fill(1);
     blocks = [];
     var pad = cell * 4;
+    safeTop = cell * 2;
+    safeBottom = H - cell;
     for (var e = 0; e < avoidEls.length; e++) {
       var a = avoidEls[e].getBoundingClientRect();
       if (!a.width) continue;
+      safeBottom = Math.min(safeBottom, a.top - r.top - 8 - pad);
       blocks.push({ x0: a.left - r.left - 24, y0: a.top - r.top - 20, x1: a.right - r.left + 24, y1: a.bottom - r.top + 16 });
       var bx0 = a.left - r.left - 8, by0 = a.top - r.top - 8, bx1 = a.right - r.left + 8, by1 = a.bottom - r.top + 8;
       var c0 = Math.max(0, Math.floor((bx0 - pad) / cell)), c1 = Math.min(cols - 1, Math.floor((bx1 + pad) / cell));
@@ -322,28 +353,88 @@ function startDogRobot(listen) {
         }
       }
     }
+    if (mode !== 'lost' && safeBottom > cell * 8) {
+      var maxScale = (safeBottom - cell * 3) / (BOX.h + BOX.d + 0.15);
+      if (scale > maxScale) scale = Math.max(40, maxScale);
+      var footDrop = (TARGET[1] * Math.cos(baseCamPitch) + BOX.d) * scale;
+      if (cy + footDrop > safeBottom - cell * 2) cy = Math.max(cell * 2 + (BOX.h - TARGET[1]) * scale, safeBottom - cell * 2 - footDrop);
+
+      if (spec && spec.zoom) {
+        // match the dog's standing ground position, with a smaller Argon model
+        cy += (0.7 * Math.cos(0.24) / (1 - 0.7 * Math.sin(0.24) / cam.dist)) * scale;
+        scale *= spec.zoom;
+        cy -= (TARGET[1] * Math.cos(baseCamPitch) / (1 - TARGET[1] * Math.sin(baseCamPitch) / cam.dist)) * scale;
+      }
+      // leave room above and below for the whole robot, including its head, in every pose
+      var available = safeBottom - safeTop - cell * 2;
+      setCamera();
+      var initial = boxAt(C.x, C.z);
+      var maxHeight = available * 0.94;
+      if (initial && initial[3] - initial[1] > maxHeight) {
+        var ratio = maxHeight / (initial[3] - initial[1]);
+        project(C.x, 0, C.z);
+        var groundY = PY;
+        scale *= ratio;
+        cy = groundY - (groundY - cy) * ratio;
+        setCamera();
+        initial = boxAt(C.x, C.z);
+      }
+      if (initial) {
+        if (initial[1] < safeTop + cell) cy += safeTop + cell - initial[1];
+        else if (initial[3] > safeBottom - cell) cy -= initial[3] - (safeBottom - cell);
+      }
+      if (spec && spec.zoom) {
+        REACH = clamp(0.9 * W / scale, 2.6, 5.5);
+        STAGE = { a0: -W * 0.11 / scale, a1: W * (narrow ? 0.12 : 0.16) / scale, d0: -0.3, d1: 1 };
+      }
+    }
     readColors();
     setCamera();
     // the floor is in world units, so it is built once and survives a resize
     if (!floor.length) buildWorld();
+    else if (mode !== 'lost' && !aboveCaption(bot.x, bot.z)) {
+      var clamped = fit(bot.x, bot.z);
+      bot.x = clamped[0]; bot.z = clamped[1];
+    }
   }
 
   // where it may go: anywhere that is clear of walls. It walks under the text
   // (and fades there) and off the edge of the screen, like a fish in a pond
-  function ok(x, z) { return wallsClear(x, z); }
-  // whether it would stand fully in view and clear of the text: the places it
-  // likes to stop at
+  function aboveCaption(x, z) {
+    if (mode === 'lost') return true;
+    var b = boxAt(x, z);
+    return !b || (b[3] <= safeBottom - cell && b[1] >= safeTop);
+  }
+  function ok(x, z) { return wallsClear(x, z) && aboveCaption(x, z); }
   var blocks = [], topLimit = 56;
   function boxAt(x, z) {
     var zc = project(x, 0, z);
     if (zc < 0) return null;
     var fx = PX, fy = PY, k = cam.focal / zc;
-    project(x, 1.45, z);
-    return [fx - 0.9 * k, PY, fx + 0.9 * k, fy + 0.25 * k];
+    project(x, BOX.h, z);
+    var top = PY, bottom = fy + BOX.d * k;
+    if (mode !== 'lost') {
+      bottom = fy;
+      for (var ei = 0; ei < ENVELOPE.length; ei++) {
+        var env = ENVELOPE[ei];
+        for (var ed = -1; ed <= 1; ed++) {
+          var ez = project(x + DX * env[1] * ed, env[0], z + DZ * env[1] * ed);
+          if (ez < 0) continue;
+          if (PY < top) top = PY;
+          if (PY > bottom) bottom = PY;
+        }
+      }
+      // account for snapping the outermost points onto whole cells
+      top -= cell / 2;
+      bottom += cell / 2;
+    }
+    return [fx - BOX.w * k, top, fx + BOX.w * k, bottom];
   }
   function inView(x, z) {
     var b = boxAt(x, z);
-    if (!b || b[0] < 6 || b[2] > W - 6 || b[1] < topLimit || b[3] > H - 6) return false;
+    var bottomLimit = mode === 'lost' ? H - 6 : Math.min(H - 6, safeBottom - cell);
+    var upperLimit = mode === 'lost' ? topLimit : Math.max(topLimit, safeTop);
+    if (!b || b[0] < 6 || b[2] > W - 6 || b[1] < upperLimit || b[3] > bottomLimit) return false;
     for (var i = 0; i < blocks.length; i++) {
       var q = blocks[i];
       if (b[0] < q.x1 && b[2] > q.x0 && b[1] < q.y1 && b[3] > q.y0) return false;
@@ -379,12 +470,27 @@ function startDogRobot(listen) {
     if (followCam) {
       var dx = x - C.x, dz = z - C.z;
       var a = clamp(dx * AX + dz * AZ, STAGE.a0, STAGE.a1), d = clamp(dx * DX + dz * DZ, STAGE.d0, STAGE.d1);
-      return [C.x + a * AX + d * DX, C.z + a * AZ + d * DZ];
+      x = C.x + a * AX + d * DX; z = C.z + a * AZ + d * DZ;
+    } else {
+      var zc = project(x, 0.7, z);
+      if (zc < ZMIN) {
+        var push = (ZMIN - Math.max(zc, 0)) / Math.cos(camPitch);
+        x += DX * push; z += DZ * push;
+      }
     }
-    var zc = project(x, 0.7, z);
-    if (zc >= ZMIN) return [x, z];
-    var push = (ZMIN - Math.max(zc, 0)) / Math.cos(camPitch);
-    return [x + DX * push, z + DZ * push];
+    if (mode !== 'lost') {
+      for (var it = 0; it < 16; it++) {
+        var b = boxAt(x, z);
+        if (!b) break;
+        var moved = false;
+        if (b[3] > safeBottom - cell) { x += DX * 0.25; z += DZ * 0.25; moved = true; }
+        else if (b[1] < safeTop + cell) { x -= DX * 0.2; z -= DZ * 0.2; moved = true; }
+        if (b[0] < cell) { x += AX * 0.2; z += AZ * 0.2; moved = true; }
+        else if (b[2] > W - cell) { x -= AX * 0.2; z -= AZ * 0.2; moved = true; }
+        if (!moved) break;
+      }
+    }
+    return [x, z];
   }
   function near(x, z) { return !followCam && project(x, 0.7, z) < ZMIN; }
   // whether any of it would show on screen at all
@@ -491,7 +597,7 @@ function startDogRobot(listen) {
   /* --------------------------------------------------------------- camera */
   var cam = { x: 0, y: 0, z: 0, rx: [1, 0, 0], ry: [0, 1, 0], rz: [0, 0, 1], dist: 5.4, focal: 1 };
   var light = [0, 0, 0];
-  var TARGET = [0, 0.7, 0];
+  var TARGET = [0, spec && spec.targetY != null ? spec.targetY : 0.7, 0];
   function setCamera() {
     TARGET[0] = C.x; TARGET[2] = C.z;
     var cp = Math.cos(camPitch), sp = Math.sin(camPitch), cyw = Math.cos(camYaw), syw = Math.sin(camYaw);
@@ -564,6 +670,10 @@ function startDogRobot(listen) {
       if (m === M_DARK) l *= 0.55;
       else if (m === M_JOINT) l = 0.3 + l * 0.75;
       // screen-space normal for the outline characters
+      if (mode !== 'lost') {
+        if (PY < actualTop) actualTop = PY;
+        if (PY > actualBottom) actualBottom = PY;
+      }
       var sx = nx * cam.rx[0] + ny * cam.rx[1] + nz * cam.rx[2];
       var sy = nx * cam.ry[0] + ny * cam.ry[1] + nz * cam.ry[2];
       plot((PX * inv) | 0, (PY * inv) | 0, z, l, K_ROBOT, m, 0, sx, sy);
@@ -663,7 +773,7 @@ function startDogRobot(listen) {
     // off the edge of the screen for a bit, and back again after that
     if (!route && !act && !shown && stateUntil > t + 0.6) stateUntil = t + 0.6;
     if (!route && !act && t > stateUntil) {
-      var away = !followCam && shown && !lost && R() < 0.12, best = null, bs = -1;
+      var away = false, best = null, bs = -1;
       // follow mode: anywhere, the view keeps up. otherwise a spot in clear view (or, for
       // a trip away, one right off the screen) that is never close enough to loom. a small
       // or short screen may have no such spot, so then one partly in view, then anywhere
@@ -673,7 +783,7 @@ function startDogRobot(listen) {
           if (!s) continue;
           if (!followCam && tier < 2 && near(s[0], s[1])) continue;
           if (!followCam && tier === 0 && (away ? onScreen(s[0], s[1]) : !inView(s[0], s[1]))) continue;
-          if (!followCam && tier === 1 && !onScreen(s[0], s[1])) continue;
+          if (!followCam && tier === 1 && !inView(s[0], s[1])) continue;
           var sc = Math.min(7, Math.hypot(s[0] - bot.x, s[1] - bot.z)) + 6 * fresh(s[0], s[1]) + R() * 2;
           if (sc > bs) { bs = sc; best = s; }
         }
@@ -777,21 +887,21 @@ function startDogRobot(listen) {
     var want = { sit: an2 === 'sit' ? 1 : 0, lie: an2 === 'lie' || an2 === 'wake' ? 1 : 0, bow: an2 === 'stretch' && t - act.at < 1.5 ? 1 : 0, sniff: an2 === 'sniff' ? 1 : 0 };
     // still slowing down from a walk: finish stopping before going down
     if (Math.abs(bot.v) > 0.12) want.sit = want.lie = want.bow = 0;
-    var ws = 0, wy = 0, wp = 0, wo = 0, wff = 0, whf = 0, wfz = 0;
+    var ws = 0, wy = 0, wp = 0, wo = 0, wff = 0, wmf = 0, whf = 0, wfz = 0;
     for (var pk in POSES) {
       var rate = pk === 'lie' && want.lie < pose.lie ? 1.8 : 2.8;
       pose[pk] += (want[pk] - pose[pk]) * Math.min(1, dt * rate);
       var wk = pose[pk] * pose[pk] * (3 - 2 * pose[pk]), P = POSES[pk];
-      ws += wk; wy += wk * P.y; wp += wk * P.pitch; wo += wk * P.ox; wff += wk * P.ff; whf += wk * P.hf; wfz += wk * P.fz;
+      ws += wk; wy += wk * P.y; wp += wk * P.pitch; wo += wk * P.ox; wff += wk * P.ff; wmf += wk * (P.mf || 0); whf += wk * P.hf; wfz += wk * P.fz;
     }
-    if (ws > 1) { wy /= ws; wp /= ws; wo /= ws; wff /= ws; whf /= ws; wfz /= ws; ws = 1; }
+    if (ws > 1) { wy /= ws; wp /= ws; wo /= ws; wff /= ws; wmf /= ws; whf /= ws; wfz /= ws; ws = 1; }
     // breathing, slower and deeper when it is down
     var breathe = 0.008 * Math.sin(t * 1.4) * ws;
     body.y = y0 * (1 - ws) + wy + breathe;
     body.pitch = p0 * (1 - ws) + wp;
     bodyOx = wo;
-    for (var lg = 0; lg < 4; lg++) {
-      var nf = LEGS[lg].fx > 0 ? wff : whf, nfz = LEGS[lg].side * wfz;
+    for (var lg = 0; lg < NLEGS; lg++) {
+      var nf = LEGS[lg].row === 0 ? wff : (LEGS[lg].row === 1 ? wmf : whf), nfz = LEGS[lg].side * wfz;
       // a foot that has to move to a new spot lifts a little on the way
       var mv = Math.hypot(nf - legFx[lg], nfz - legFz[lg]) / Math.max(dt, 1e-3);
       legLift[lg] += (clamp(mv * 0.25, 0, 0.09) - legLift[lg]) * Math.min(1, dt * 10);
@@ -802,8 +912,8 @@ function startDogRobot(listen) {
     lens += (lensT - lens) * Math.min(1, dt * 3);
     // footprints where a foot comes down, fading out
     var TsF = DUTY / gaitF;
-    for (var fp = 0; fp < 4; fp++) {
-      var phf = (phase + LEG_OFFSET[fp]) % 1;
+    for (var fp = 0; fp < NLEGS; fp++) {
+      var phf = (phase + LEGS[fp].offset) % 1;
       if (phf < legPh[fp] && gaitMag > 0.08 && !reduce) {
         var LL = LEGS[fp], fdx = -(bot.v + bot.w * LL.fz) * TsF, fdz = bot.w * LL.fx * TsF;
         var lx2 = LL.fx + legFx[fp] - fdx / 2, lz2 = LL.fz + legFz[fp] - fdz / 2, cy0 = Math.cos(bot.yaw), sy0 = Math.sin(bot.yaw);
@@ -841,7 +951,7 @@ function startDogRobot(listen) {
     // the camera looks on from the side and holds still: the robot walks about away from
     // the middle of the view, and any turn of the camera would swing it across the screen.
     // follow mode keeps the old slow drift, since the robot stays near the middle there
-    var cyT = 0.95, cpT = 0.24;
+    var cyT = baseCamYaw, cpT = baseCamPitch;
     if (followCam) { cyT += 0.22 * Math.sin(t * 0.045); cpT += 0.04 * Math.sin(t * 0.07); }
     camYaw += (cyT - camYaw) * Math.min(1, dt * 1.4);
     camPitch += (cpT - camPitch) * Math.min(1, dt * 1.4);
@@ -911,7 +1021,7 @@ function startDogRobot(listen) {
 
   /* ------------------------------------------------------------- render */
   // body-local to world: turn by the heading, then move to where the robot stands
-  var hc0 = 1, hs0 = 0;
+  var hc0 = 1, hs0 = 0, actualTop = Infinity, actualBottom = -Infinity, corrections = 0;
   function rw(v) { return [v[0] * hc0 + v[2] * hs0, v[1], -v[0] * hs0 + v[2] * hc0]; }
   function pw(v) { var r = rw(v); r[0] += bot.x; r[2] += bot.z; return r; }
   function dl(set, a, b, c, o) { drawSet(set, rw(a), rw(b), rw(c), pw(o)); }
@@ -970,8 +1080,21 @@ function startDogRobot(listen) {
     }
 
     // the robot, built in its own frame and then turned and moved into place
+    actualTop = Infinity; actualBottom = -Infinity;
     hc0 = Math.cos(bot.yaw); hs0 = Math.sin(bot.yaw);
+    // the robot, in its own frame, then turned and placed on the floor
     var B = bodyBasis(), O = [bodyOx, body.y, 0];
+    if (custom) {
+      custom.draw({
+        B: B, O: O, dl: dl, pw: pw, toWorld: toWorld, segBasis: segBasis,
+        IDENT_A: IDENT_A, IDENT_B: IDENT_B, IDENT_C: IDENT_C,
+        legs: LEGS, duty: DUTY, phase: phase, gaitF: gaitF, gaitMag: gaitMag,
+        bot: bot, crouch: crouch, pose: pose, act: act,
+        legFx: legFx, legFz: legFz, legLift: legLift,
+        headYaw: headYaw, headPitch: headPitch, ant: ant, t: t, clamp: clamp,
+        setHead: function (hp) { headNow = hp; }
+      });
+    } else {
     dl(BODY, B[0], B[1], B[2], O);
     dl(DECK, B[0], B[1], B[2], toWorld(B, O, -0.08, 0.15, 0));
     dl(BELLY, B[0], B[1], B[2], toWorld(B, O, 0, -0.14, 0));
@@ -1020,6 +1143,39 @@ function startDogRobot(listen) {
     var abs2 = segBasis(ab, at);
     dl(ANT, abs2[0], abs2[1], abs2[2], ab);
     dl(ANT_TIP, IDENT_A, IDENT_B, IDENT_C, at);
+    }
+
+    // use the rendered geometry as a final check, so changing poses cannot cross either edge
+    if (mode !== 'lost' && actualTop < Infinity && corrections < 4) {
+      var snappedTop = Math.floor(actualTop / cell) * cell;
+      var snappedBottom = (Math.floor(actualBottom / cell) + 1) * cell;
+      var shift = 0;
+      if (snappedTop < safeTop) shift = safeTop - snappedTop + cell;
+      else if (snappedBottom > safeBottom) shift = safeBottom - snappedBottom - cell;
+      if (shift) {
+        var depth0 = project(bot.x, 0, bot.z);
+        var perUnit = cam.focal * Math.sin(camPitch) / Math.max(1, depth0);
+        var move = -shift / Math.max(1, perUnit);
+        bot.x += DX * move; bot.z += DZ * move;
+        corrections++;
+        try { render(); } finally { corrections--; }
+        return;
+      }
+    }
+
+    var rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity, rn = 0, rf = 0;
+    for (var bi = 0; bi < kind.length; bi++) {
+      if (kind[bi] === K_ROBOT) {
+        var bx = bi % cols, by = (bi / cols) | 0;
+        if (bx * cell < rx0) rx0 = bx * cell;
+        if (by * cell < ry0) ry0 = by * cell;
+        if ((bx + 1) * cell > rx1) rx1 = (bx + 1) * cell;
+        if ((by + 1) * cell > ry1) ry1 = (by + 1) * cell;
+        rn++;
+        if (dimv[bi] < 1) rf++;
+      }
+    }
+    bounds = { minX: rx0, minY: ry0, maxX: rx1, maxY: ry1, top: safeTop, limit: safeBottom, cell: cell, n: rn, faded: rf };
 
     paint();
   }
@@ -1031,7 +1187,7 @@ function startDogRobot(listen) {
     var tick = (t * 6) | 0, gs = atlas.gs;
     var buckets = [];
     for (var b = 0; b < LEVELS; b++) buckets.push([]);
-    var hot = [[], [], [], []], glyph = [];
+    var hot = [[], [], [], []], glyph = [], gcells = [];
     for (var iy = 0; iy < rows; iy++) {
       for (var ix = 0; ix < cols; ix++) {
         var i = iy * cols + ix, kd = kind[i];
@@ -1059,6 +1215,39 @@ function startDogRobot(listen) {
           if (ink && nxs[i] < 0.4) glyph.push(ix, iy, nxs[i] < 0.15 ? G_HASH : G_COLON, 1);
         } else {
           var m = mat[i];
+          if (GLYPH_MODE) {
+            var z0g = zbuf[i];
+            var upg = iy > 0 ? i - cols : -1, dng = iy < rows - 1 ? i + cols : -1, lfg = ix > 0 ? i - 1 : -1, rtg = ix < cols - 1 ? i + 1 : -1;
+            var oUg = upg < 0 || kind[upg] !== K_ROBOT || zbuf[upg] > z0g + 0.3;
+            var oDg = dng < 0 || kind[dng] !== K_ROBOT || zbuf[dng] > z0g + 0.3;
+            if (oUg) l = Math.min(1, l + 0.2); else if (oDg) l *= 0.75;
+            var gi3, row3, tint = -1;
+            if (m === M_LENS) {
+              var lh = lens > 0.85 ? 3 : (lens > 0.5 ? 2 : (lens > 0.25 ? 1 : 0));
+              gi3 = G_8; row3 = LEVELS + lh; tint = lh;
+            } else if (m === M_CORE_HOT) {
+              gi3 = G_8; row3 = LEVELS + 3; tint = 3;
+            } else if (m === M_CORE) {
+              gi3 = ((ix + iy) & 1) ? G_S : G_PCT; row3 = LEVELS + (l > 0.5 ? 3 : 2); tint = 2;
+            } else if (m === M_WAIST) {
+              gi3 = G_EQ; row3 = clamp(((l + 0.15) * (LEVELS - 1)) | 0, 4, LEVELS - 1);
+            } else if (m === M_FOOT) {
+              gi3 = G_O; row3 = clamp(((l + 0.22) * (LEVELS - 1)) | 0, 5, LEVELS - 1);
+            } else if (m === M_JOINT || m === M_OPTIC) {
+              gi3 = m === M_OPTIC ? G_PCT : G_S; row3 = clamp(((l + 0.18) * (LEVELS - 1)) | 0, 5, LEVELS - 1);
+            } else if (m === M_VENT) {
+              gi3 = Math.abs(nxs[i]) > Math.abs(nys[i]) ? (nxs[i] * nys[i] > 0 ? G_SLASH : G_BACK) : G_COLON;
+              row3 = clamp(((l + 0.18) * (LEVELS - 1)) | 0, 4, LEVELS - 1);
+            } else if (m === M_SEAM || m === M_DARK) {
+              gi3 = oUg || oDg ? G_S : G_BIGX;
+              row3 = clamp(((l + 0.12) * (LEVELS - 1)) | 0, 4, LEVELS - 1);
+            } else {
+              gi3 = l > 0.52 ? G_S : G_BIGX;
+              row3 = clamp(((l + 0.18) * (LEVELS - 1)) | 0, 4, LEVELS - 1);
+            }
+            gcells.push(ix, iy, gi3, row3, tint);
+            continue;
+          }
           if (m === M_LENS) { hot[lens > 0.85 ? 3 : (lens > 0.5 ? 2 : (lens > 0.25 ? 1 : 0))].push(ix, iy); if (ink && lens > 0.5 && hash(ix, iy + tick) < 0.3) glyph.push(ix, iy, G_DASH, 2); continue; }
           // silhouette: a neighbour with nothing, or something much further away
           var z0 = zbuf[i];
@@ -1100,6 +1289,19 @@ function startDogRobot(listen) {
       if (row === 0 && lum[glyph[q + 1] * cols + glyph[q]] < 0.5) row = 1;
       c.drawImage(atlas, gi2 * gs, row * gs, gs, gs, glyph[q] * s, glyph[q + 1] * s, gs, gs);
     }
+    if (gcells.length && glyphAtlas) {
+      var ggs = glyphAtlas.gs;
+      for (var gc = 0; gc < gcells.length; gc += 5) {
+        var gx2 = gcells[gc], gy2 = gcells[gc + 1], tnt = gcells[gc + 4];
+        if (tnt >= 0) {
+          c.globalAlpha = 0.22;
+          c.fillStyle = colors.heat[tnt];
+          c.fillRect(gx2 * s, gy2 * s, sz, sz);
+          c.globalAlpha = 1;
+        }
+        c.drawImage(glyphAtlas, gcells[gc + 2] * ggs, gcells[gc + 3] * ggs, ggs, ggs, gx2 * s, gy2 * s, ggs, ggs);
+      }
+    }
   }
 
   /* --------------------------------------------------------------- loop */
@@ -1118,7 +1320,7 @@ function startDogRobot(listen) {
     if (n) render();
     raf = requestAnimationFrame(frame);
   }
-  function start() { if (reduce || running) return; running = true; last = 0; acc = 0; raf = requestAnimationFrame(frame); }
+  function start() { if (disposed || document.hidden || reduce || running) return; running = true; last = 0; acc = 0; raf = requestAnimationFrame(frame); }
   function stop() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
 
   function still() {
@@ -1130,7 +1332,7 @@ function startDogRobot(listen) {
     carry();
     bot.yaw = 0;
     headYaw = 0.55; headPitch = -0.3;
-    camYaw = 0.95; camPitch = 0.24;
+    camYaw = baseCamYaw; camPitch = baseCamPitch;
     render();
     pings = [{ r: 2.4, x: bot.x, z: bot.z }];
     for (var i = 0; i < 40; i++) {
@@ -1229,7 +1431,7 @@ function startDogRobot(listen) {
   var rt = 0;
   function scheduleLayout() {
     clearTimeout(rt);
-    rt = setTimeout(function () { layout(); if (reduce) still(); else render(); }, 80);
+    rt = setTimeout(function () { if (disposed) return; layout(); if (reduce) still(); else render(); }, 80);
   }
   listen(window, 'resize', scheduleLayout);
   if (window.ResizeObserver) {
@@ -1251,17 +1453,20 @@ function startDogRobot(listen) {
     fits: function (sx, sy) { setCamera(); var g = ground(sx, sy); return !!g && ok(g[0], g[1]); },
     state: function () {
       setCamera(); project(bot.x, 0, bot.z);
-      return { t: t, found: found, state: stateName, x: bot.x, z: bot.z, yaw: bot.yaw, v: bot.v, sx: PX, sy: PY, ok: ok(bot.x, bot.z), route: route ? route.kind : null, act: act ? act.name : null, pose: { sit: +pose.sit.toFixed(2), lie: +pose.lie.toFixed(2), bow: +pose.bow.toFixed(2), sniff: +pose.sniff.toFixed(2) }, lens: +lens.toFixed(2), prints: prints.length };
+      return { t: t, found: found, state: stateName, x: bot.x, z: bot.z, yaw: bot.yaw, v: bot.v, sx: PX, sy: PY, ok: ok(bot.x, bot.z), route: route ? route.kind : null, act: act ? act.name : null, pose: { sit: +pose.sit.toFixed(2), lie: +pose.lie.toFixed(2), bow: +pose.bow.toFixed(2), sniff: +pose.sniff.toFixed(2) }, lens: +lens.toFixed(2), prints: prints.length, bounds: bounds };
     }
   };
 
   boot();
   return function () {
+    disposed = true;
     stop();
     clearTimeout(rt);
     if (observer) observer.disconnect();
   };
 }
+window.createRoamingRobot = createRoamingRobot;
+function startDogRobot(listen) { return createRoamingRobot(listen); }
 
 (function () {
   'use strict';
