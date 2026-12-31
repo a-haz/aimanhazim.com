@@ -10,61 +10,185 @@
 
   try { document.createElement('canvas').getContext('2d') || html.classList.add('no-canvas'); } catch (e) { html.classList.add('no-canvas'); }
 
-  /* ------------------------------------------------------------ theme */
-  function themeLabels() {
-    var light = html.getAttribute('data-theme') === 'light';
-    var label = light ? 'Switch to dark mode' : 'Switch to light mode';
-    var btns = document.querySelectorAll('[data-theme-toggle]');
-    for (var i = 0; i < btns.length; i++) { btns[i].setAttribute('aria-label', label); btns[i].setAttribute('title', label); }
-    // the page theme wins over the OS scheme, so both theme-color tags follow it
-    var metas = document.querySelectorAll('meta[name="theme-color"]');
-    for (var j = 0; j < metas.length; j++) metas[j].setAttribute('content', light ? '#f1eee8' : '#141312');
-  }
-  // the theme follows the system light or dark setting until the toggle is used.
-  // the toggle saves a choice; toggling back to the system's own theme clears it
-  var sysLight = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-  function systemTheme() { return sysLight && sysLight.matches ? 'light' : 'dark'; }
-  function setTheme(next) {
-    if (html.getAttribute('data-theme') === next) return;
-    html.setAttribute('data-theme', next);
-    themeLabels();
-    fire('ah:theme', next);
-  }
-  // the new theme spreads out from the switch as a growing circle, where the browser can
-  // do that and motion is welcome; anywhere else it simply changes
-  function spread(btn, change) {
-    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!document.startViewTransition || calm) { change(); return; }
-    var r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    var far = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)));
-    html.classList.add('theme-spread');
-    var vt = document.startViewTransition(change);
-    vt.ready.then(function () {
-      html.animate({ clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + far + 'px at ' + x + 'px ' + y + 'px)'] },
-        { duration: 560, easing: 'cubic-bezier(.3, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' });
-    }).catch(function () {});
-    vt.finished.then(function () { html.classList.remove('theme-spread'); }, function () { html.classList.remove('theme-spread'); });
-  }
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-theme-toggle]');
-    if (!b) return;
-    var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  /* ------------------------------------------------------------ text settings */
+  var sheet = document.createElement('dialog');
+  sheet.id = 'text-settings';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-labelledby', 'settings-title');
+  sheet.innerHTML = `
+    <h2 id="settings-title">Text settings</h2>
+    <label for="text-size">Text size <output for="text-size"></output></label>
+    <div class="size-row">
+      <span aria-hidden="true">A</span>
+      <div class="size-track">
+        <input id="text-size" type="range" min="0" max="6" step="1" autofocus>
+      </div>
+      <span aria-hidden="true">A</span>
+    </div>
+    <h3 id="font-title">Font</h3>
+    <div class="fonts" role="group" aria-labelledby="font-title">
+      <button data-face="default"><b aria-hidden="true">Aa</b>Default</button>
+      <button data-face="serif"><b aria-hidden="true">Aa</b>Serif</button>
+      <button data-face="classic"><b aria-hidden="true">Aa</b>Classic</button>
+      <button data-face="mono"><b aria-hidden="true">Aa</b>Monospaced</button>
+    </div>
+    <h3 id="theme-title">Theme</h3>
+    <div class="themes" role="group" aria-labelledby="theme-title">
+      <button data-choice="auto">Auto</button>
+      <button data-choice="white" aria-label="Pure white">Aa</button>
+      <button data-choice="paper" aria-label="Warm paper">Aa</button>
+      <button data-choice="slate" aria-label="Slate navy">Aa</button>
+      <button data-choice="dark" aria-label="Deep dark">Aa</button>
+    </div>
+    <div class="actions"><button class="reset">Reset</button><button class="done">Done</button></div>`;
+  document.body.append(sheet);
+  var steps = [85, 90, 95, 100, 110, 120, 130];
+  var size = Math.round(parseFloat(html.style.getPropertyValue('--text-scale')) * 100) || 100;
+  var range = sheet.querySelector('input');
+  var reset = sheet.querySelector('.reset');
+  var system = matchMedia('(prefers-color-scheme: light)');
+  var triggers = document.querySelectorAll('.settings-btn');
+  var source;
+
+  function applySettings(save) {
+    var pref = html.dataset.preference;
+    var palette = pref === 'auto' ? (system.matches ? 'paper' : 'dark') : pref;
+    var changed = html.dataset.palette !== palette;
+    html.dataset.palette = palette;
+    html.dataset.theme = palette === 'white' || palette === 'paper' ? 'light' : 'dark';
+    html.style.setProperty('--text-scale', size / 100);
+    var bg = getComputedStyle(html).getPropertyValue('--bg').trim();
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) { meta.content = bg; });
+    if (changed) fire('ah:theme', html.dataset.theme);
+    range.value = steps.indexOf(size);
+    range.setAttribute('aria-valuetext', size + '%');
+    sheet.querySelector('output').value = size + '%';
+    range.style.setProperty('--progress', range.value / range.max * 100 + '%');
+    sheet.querySelectorAll('[data-face], [data-choice]').forEach(function (button) {
+      button.setAttribute('aria-pressed', button.dataset.face === html.dataset.font || button.dataset.choice === pref);
+    });
+    reset.disabled = size === 100 && html.dataset.font === 'default' && pref === 'auto';
+    if (!save) return;
     try {
-      if (next === systemTheme()) localStorage.removeItem('ah-theme');
-      else localStorage.setItem('ah-theme', next);
-    } catch (err) {}
-    spread(b, function () { setTheme(next); });
+      localStorage.setItem('ah-text-scale', size);
+      localStorage.setItem('ah-font', html.dataset.font);
+      if (pref === 'auto') localStorage.removeItem('ah-theme');
+      else localStorage.setItem('ah-theme', pref);
+    } catch (e) {}
+  }
+  system.addEventListener('change', function () {
+    if (html.dataset.preference === 'auto') applySettings(false);
   });
-  // the system switches (at sunset, say) while the page is open: follow it, unless a choice is saved
-  function onSystem() {
-    var saved = null;
-    try { saved = localStorage.getItem('ah-theme'); } catch (err) {}
-    if (saved !== 'light' && saved !== 'dark') setTheme(systemTheme());
+  range.addEventListener('input', function () {
+    size = steps[range.value];
+    applySettings(true);
+  });
+  sheet.addEventListener('click', function (event) {
+    var button = event.target.closest('button');
+    if (!button) {
+      var rect = sheet.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) sheet.close();
+      return;
+    }
+    if (button.matches('.done')) return sheet.close();
+    if (button === reset) {
+      html.dataset.font = 'default';
+      html.dataset.preference = 'auto';
+      size = 100;
+      range.focus();
+    } else if (button.dataset.face) html.dataset.font = button.dataset.face;
+    else html.dataset.preference = button.dataset.choice;
+    applySettings(true);
+  });
+  function showSettings(button) {
+    source = button;
+    source.setAttribute('aria-expanded', 'true');
+    sheet.showModal();
   }
-  if (sysLight) {
-    if (sysLight.addEventListener) sysLight.addEventListener('change', onSystem);
-    else if (sysLight.addListener) sysLight.addListener(onSystem);
+  triggers.forEach(function (button) {
+    button.addEventListener('click', function () { showSettings(button); });
+  });
+  sheet.addEventListener('close', function () {
+    source.setAttribute('aria-expanded', 'false');
+    source.focus({ preventScroll: true });
+  });
+  applySettings(false);
+  if (new URLSearchParams(location.search).get('settings') === '1') {
+    showSettings(document.querySelector(matchMedia('(max-width: 760px)').matches ? '.pill .settings-btn' : '.nav .settings-btn'));
   }
+
+  /* ------------------------------------------------------------ bottom navigation */
+  function setupLens(nav) {
+    var current = nav.querySelector('a[aria-current="page"]');
+    var lens = document.createElement('span');
+    lens.className = 'nav-lens';
+    lens.setAttribute('aria-hidden', 'true');
+    nav.prepend(lens);
+
+    function place(link) {
+      lens.hidden = !link;
+      if (!link) return;
+      lens.style.width = link.offsetWidth + 'px';
+      lens.style.transform = 'translateX(' + link.offsetLeft + 'px)';
+    }
+    function reset() {
+      lens.classList.remove('ready');
+      place(nav.querySelector('a:focus-visible, a:hover') || current);
+      // Commit geometry before enabling motion, including after font swaps.
+      if (lens.offsetWidth) lens.classList.add('ready');
+    }
+    var observer = new ResizeObserver(reset);
+    nav.querySelectorAll('a').forEach(function (link) {
+      observer.observe(link);
+      ['pointerenter', 'focus', 'click'].forEach(function (event) {
+        link.addEventListener(event, function () { place(link); });
+      });
+    });
+    nav.addEventListener('pointerleave', function () { place(current); });
+    nav.addEventListener('focusout', function () { place(current); });
+    reset();
+  }
+
+  function setupNavigation(bar) {
+    setupLens(bar.querySelector('.nav'));
+    var trigger = bar.querySelector('.nav-trigger');
+    var groups = bar.querySelectorAll('.nav, .pill');
+    var preview = new URLSearchParams(location.search).get('collapsed');
+    var previous = window.scrollY;
+
+    function dock(compact) {
+      if (bar.classList.contains('is-docked') === compact) return;
+      bar.classList.toggle('is-docked', compact);
+      groups.forEach(function (group) { group.inert = compact; });
+      trigger.setAttribute('aria-expanded', String(!compact));
+    }
+    function expand() {
+      dock(false);
+      var group = matchMedia('(max-width: 760px)').matches ? groups[1] : groups[0];
+      group.querySelector('a').focus({ preventScroll: true });
+    }
+    trigger.hidden = false;
+    dock(preview === '1');
+    trigger.addEventListener('click', expand);
+    trigger.addEventListener('focus', function () {
+      if (trigger.matches(':focus-visible')) expand();
+    });
+
+    if (preview === '0' || preview === '1' || document.body.classList.contains('home')) return;
+    window.addEventListener('scroll', function () {
+      var y = Math.max(0, Math.min(window.scrollY, html.scrollHeight - innerHeight));
+      var down = y > previous;
+      if (y === previous) return;
+      previous = y;
+      if (sheet.open || html.classList.contains('menu-open')) return;
+      if (!down || y < 40) dock(false);
+      else if (y > 120 && !bar.querySelector(':focus-visible')) dock(true);
+    }, { passive: true });
+  }
+  var bar = document.querySelector('header.top');
+  if (bar) setupNavigation(bar);
 
   /* ------------------------------------------------------------ menu */
   var menu = document.getElementById('menu'), opener = null;
@@ -94,7 +218,7 @@
     if (e.target.closest('[data-menu-close]')) closeMenu();
   });
   document.addEventListener('keydown', function (e) {
-    if (!html.classList.contains('menu-open')) return;
+    if (sheet.open || !html.classList.contains('menu-open')) return;
     if (e.key === 'Escape') { closeMenu(); return; }
     if (e.key !== 'Tab') return;
     var f = menu.querySelectorAll('a, button');
@@ -240,7 +364,6 @@
   }
 
   /* ------------------------------------------------------------ boot */
-  themeLabels();
   renderAll();
   drawPortrait();
   /* ------------------------------------------------------------ article bits */
