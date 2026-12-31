@@ -594,3 +594,168 @@ html:not(.dev) :is(.settings-btn, .nav-divider) { display: none !important; }
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
 }
+
+/* ---- liquid glass selection lens (iOS 26 / X tab bar) ---- */
+.dock-filters { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.nav, .pill-tabs { position: relative; }
+.nav .nav-lens, .pill-tabs .nav-lens {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 0;
+  height: 42px;
+  border-radius: 999px;
+  pointer-events: none;
+  transform-origin: center;
+  background:
+    radial-gradient(80% 55% at 30% -10%, #ffffff3d, transparent 60%),
+    linear-gradient(180deg, #ffffff1f, #ffffff08 55%, #ffffff14),
+    color-mix(in srgb, var(--fg) 15%, transparent);
+  -webkit-backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
+  backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 #ffffffb8,
+    inset 0 -1px 0 #ffffff4d,
+    inset 1px 0 0 #ffffff38,
+    inset -1px 0 0 #ffffff2e,
+    inset 0 0 0 1px #ffffff24,
+    inset 0 -6px 10px -6px #ffffff40,
+    0 2px 6px #0000002e,
+    0 8px 18px -8px #00000040;
+  opacity: 0;
+}
+.nav .nav-lens.ready, .pill-tabs .nav-lens.ready { opacity: 1; }
+.nav .nav-lens.lifted, .pill-tabs .nav-lens.lifted {
+  box-shadow:
+    inset 0 1px 0 #ffffffd8,
+    inset 0 -1px 0 #ffffff66,
+    inset 0 0 0 1px #ffffff3a,
+    0 4px 10px #00000038,
+    0 12px 26px -8px #00000052;
+}
+.nav .nav-lens.refracts, .pill-tabs .nav-lens.refracts {
+  -webkit-backdrop-filter: url(#dock-lens-1) saturate(170%);
+}
+[data-theme="light"] :is(.nav, .pill-tabs) .nav-lens {
+  background:
+    radial-gradient(80% 55% at 30% -10%, #ffffffcc, transparent 60%),
+    linear-gradient(180deg, #ffffffb0, #ffffff5c 55%, #ffffff8c),
+    color-mix(in srgb, var(--fg) 7%, transparent);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -1px 0 #ffffffb0,
+    inset 0 0 0 1px #ffffff90,
+    0 0 0 1px #39250f1a,
+    0 1px 2px #39250f24,
+    0 6px 14px -6px #39250f47;
+}
+/* the lens sits over the labels, so the items themselves carry no pill */
+.top .nav a:not(.nav-avatar) { z-index: 1; }
+.top .nav a[aria-current], .pill-tabs a[aria-current], .pill-tabs a.is-lit, .nav a.is-lit { color: var(--accent); }
+.top .nav a.is-lit { font-weight: 550; }
+.nav.scrubbing, .pill-tabs.scrubbing { cursor: grabbing; }
+.nav, .pill-tabs { touch-action: pan-y; }
+.top :is(.nav-avatar, .pill-avatar) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  position: relative;
+  z-index: 3;
+}
+.top :is(.nav-avatar, .pill-avatar) img { -webkit-user-drag: none; pointer-events: none; }
+.top :is(.nav-avatar, .pill-avatar).secret-armed .site-avatar {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 14px 2px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.top :is(.nav-avatar, .pill-avatar).secret-ready .site-avatar {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 20px 5px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.top :is(.nav-avatar, .pill-avatar).secret-snap { transition: transform .4s cubic-bezier(.25, 1.3, .42, 1); }
+.top .site-avatar { transition: transform .25s ease, box-shadow .25s ease; }
+.top.secret-active :is(.nav, .pill) > :not(.nav-avatar):not(.pill-avatar), .top.secret-active .pill-tabs { opacity: .45; transition: opacity .2s; }
+
+/* phone: a real tab bar with the avatar kept at the start */
+.pill-tabs { display: flex; flex: 1 1 auto; align-items: stretch; min-width: 0; height: 100%; }
+.top .pill .pill-tabs a.tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 46px;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: -.02em;
+  position: relative;
+  z-index: 1;
+}
+.pill-tabs a.tab svg { width: 20px; height: 20px; }
+.pill-tabs a.tab span { max-width: 100%; overflow: hidden; text-overflow: clip; }
+.pill-tabs .nav-lens { top: 3px; height: 46px; }
+@media (max-width: 760px) {
+  .top { height: 58px; border-radius: 29px; }
+  .pill.has-tabs { padding: 0 6px 0 6px; gap: 4px; align-items: center; justify-content: flex-start; }
+  .top .pill.has-tabs .pill-avatar { padding: 0 2px; flex: 0 0 auto; }
+  .top .pill.has-tabs .pill-avatar span { display: none; }
+  .pill.has-tabs .settings-btn { margin-left: 0; width: 36px; flex: 0 0 36px; }
+  .pill.has-tabs .dots[hidden] { display: none; }
+  [data-glass="clear"] .pill.has-tabs a::before { display: none; }
+  .menu-close { bottom: calc(var(--dock-bottom) + 7px); }
+}
+@media (max-width: 350px) {
+  .pill-tabs a.tab { font-size: 9px; }
+  .pill-tabs a.tab svg { width: 18px; height: 18px; }
+}
+
+/* minimized on scroll: shrink to the avatar and the current tab, like iOS 26 */
+@media (prefers-reduced-motion: reduce) {
+  .top :is(.nav-avatar, .pill-avatar).secret-snap { transition: none; }
+  .top .site-avatar { transition: none; }
+}
+
+/* minimized: a compact capsule at the right holding the avatar and the current tab */
+.top.is-docked {
+  width: auto;
+  right: 20px;
+  border-radius: 27px;
+}
+.top.is-docked .nav,
+.top.is-docked .pill {
+  position: relative;
+  width: auto;
+  opacity: 1;
+  pointer-events: none;
+  padding-right: 6px;
+}
+.top.is-docked .nav { display: flex; }
+.top.is-docked .nav > :is(a, span, button):not(.nav-avatar):not(.nav-lens):not([aria-current]),
+.top.is-docked .pill-tabs > a:not([aria-current]),
+.top.is-docked .pill > .settings-btn {
+  display: none;
+}
+.top.is-docked .pill-tabs { flex: 0 0 auto; }
+.top.is-docked .pill-tabs a[aria-current] { flex: 0 0 auto; padding: 0 14px; }
+.top.is-docked .nav a[aria-current] { flex: 0 0 auto; padding: 0 16px; }
+.top.is-docked .nav-trigger {
+  visibility: visible;
+  opacity: 0;
+  scale: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  right: 0;
+}
+@media (max-width: 760px) {
+  .top.is-docked { right: 14px; border-radius: 29px; }
+  .top.is-docked .pill { display: flex; }
+}
+/* 404 has no current tab: keep the avatar alone */
+/* dev mode adds the Aa button, so narrow phones get slightly smaller tab labels */
+@media (max-width: 350px) {
+  html.dev .top .pill .pill-tabs a.tab { font-size: 7.5px; letter-spacing: -.06em; }
+  html.dev .top .pill .pill-tabs a.tab svg { width: 17px; height: 17px; }
+  html.dev .pill.has-tabs .settings-btn { width: 32px; flex-basis: 32px; }
+}
