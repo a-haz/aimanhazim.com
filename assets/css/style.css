@@ -767,14 +767,14 @@ html:not(.dev) :is(.settings-btn, .nav-divider) { display: none !important; }
 /* ---- phone dock fix (Jan 1, 2027): compact centred tab bar, sharp labels in Safari, centred minimized pill ---- */
 .pill-tabs .nav-lens.lens-scaled { transform-origin: 0 50%; }
 @media (max-width: 760px) {
-  :root { --dock-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px)); }
+  :root { --dock-bottom: calc(env(safe-area-inset-bottom) + 12px); }
   .top {
     left: 14px;
     right: 14px;
     width: auto;
     height: 52px;
     border-radius: 26px;
-    bottom: calc(var(--dock-bottom) + var(--vv-bottom, 0px));
+    bottom: var(--dock-bottom);
   }
   .pill, .top.is-docked .pill {
     left: 0;
