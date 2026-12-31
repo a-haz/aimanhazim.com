@@ -762,3 +762,88 @@ html:not(.dev) :is(.settings-btn, .nav-divider) { display: none !important; }
   html.dev .top .pill .pill-tabs a.tab svg { width: 17px; height: 17px; }
   html.dev .pill.has-tabs .settings-btn { width: 32px; flex-basis: 32px; }
 }
+
+
+/* ---- phone dock fix (Jan 1, 2027): compact centred tab bar, sharp labels in Safari, centred minimized pill ---- */
+.pill-tabs .nav-lens.lens-scaled { transform-origin: 0 50%; }
+@media (max-width: 760px) {
+  :root { --dock-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px)); }
+  .top {
+    left: 14px;
+    right: 14px;
+    width: auto;
+    height: 52px;
+    border-radius: 26px;
+    bottom: calc(var(--dock-bottom) + var(--vv-bottom, 0px));
+  }
+  .pill, .top.is-docked .pill {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  .top .pill.has-tabs { padding: 0 4px; gap: 2px; }
+  .pill-tabs { align-items: center; height: 100%; }
+  .top .pill .pill-tabs a.tab {
+    height: 44px;
+    gap: 1px;
+    font-size: 10px;
+    letter-spacing: -.01em;
+  }
+  .pill-tabs a.tab svg { width: 21px; height: 21px; }
+  .pill-tabs .nav-lens { top: 4px; height: 44px; z-index: 0; }
+  .pill-tabs a.tab { z-index: 1; }
+  .top .pill.has-tabs .pill-avatar { width: 44px; height: 44px; justify-content: center; padding: 0; }
+  .top .pill.has-tabs .site-avatar { width: 34px; height: 34px; }
+  .top a, .top button, .pill-tabs {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* the phone keeps its own tab bar when minimized; the desktop nav stays hidden */
+  .top.is-docked .nav { display: none; }
+  .top.is-docked .pill { display: flex; position: relative; width: auto; height: 100%; }
+  /* Phone bar is frosted and mostly opaque even in the default clear-glass mode,
+     so page text scrolling underneath never runs through the tab labels. */
+  .top,
+  html[data-glass="clear"] .top {
+    --fill: 93%;
+    --glass: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+    background: color-mix(in srgb, var(--bg) 93%, transparent);
+    text-shadow: none;
+  }
+  [data-theme="light"] .top,
+  html[data-theme="light"][data-glass="clear"] .top {
+    --fill: 94%;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+  html[data-glass="clear"] .top svg { filter: none; }
+  /* room under the last content so it can scroll clear of the bar and the home indicator */
+  .foot { padding-bottom: calc(var(--dock-bottom) + env(safe-area-inset-bottom) + 84px); }
+  .page { padding-bottom: calc(var(--dock-bottom) + 96px); }
+  .top.is-docked {
+    left: 50%;
+    right: auto;
+    width: auto;
+    height: 48px;
+    border-radius: 24px;
+    transform: translateX(-50%);
+  }
+  .top.is-docked .pill-tabs a[aria-current] {
+    flex-direction: row;
+    gap: 7px;
+    padding: 0 14px 0 10px;
+    height: 40px;
+  }
+  .top.is-docked .pill-tabs .nav-lens { top: 4px; height: 40px; }
+  .top.is-docked .pill-tabs { align-items: center; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .top { transition: left .42s cubic-bezier(.22,.9,.28,1), right .42s cubic-bezier(.22,.9,.28,1), height .42s cubic-bezier(.24,1.12,.4,1), border-radius .35s var(--spring), transform .42s cubic-bezier(.22,.9,.28,1), bottom .2s ease; }
+}
+/* narrow phones: keep "projects" whole */
+@media (max-width: 350px) {
+  .top .pill .pill-tabs a.tab { font-size: 9px; letter-spacing: -.04em; padding: 0 1px; }
+  .pill-tabs a.tab span { overflow: visible; }
+}
