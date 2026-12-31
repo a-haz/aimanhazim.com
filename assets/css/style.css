@@ -248,7 +248,7 @@ html:has(> body.home) { overscroll-behavior: none; }
   scroll-padding-bottom: calc(var(--dock-bottom) + 68px);
 }
 .top {
-  --bar-width: 464px;
+  --bar-width: 508px;
   --spring: cubic-bezier(.25, 1.3, .42, 1);
   --glass: blur(20px) saturate(165%);
   --fill: 78%;
@@ -582,3 +582,15 @@ html:has(#text-settings[open]) { overflow: hidden; }
 
 /* Text settings are visible only in dev mode (?dev=1) */
 html:not(.dev) :is(.settings-btn, .nav-divider) { display: none !important; }
+
+/* Site avatar */
+.nav .nav-avatar { flex: 0 0 42px; width: 42px; }
+.top .pill .pill-avatar { display: inline-flex; align-items: center; gap: 9px; padding-left: 3px; }
+.top .site-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+}
