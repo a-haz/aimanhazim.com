@@ -579,3 +579,6 @@ html:has(#text-settings[open]) { overflow: hidden; }
 #text-settings .actions button { height: 50px; border-radius: 30px; font-size: 15px; }
 #text-settings .done { background: var(--ink); color: var(--surface); }
 #text-settings :disabled { color: var(--faint); cursor: default; }
+
+/* Text settings are visible only in dev mode (?dev=1) */
+html:not(.dev) :is(.settings-btn, .nav-divider) { display: none !important; }

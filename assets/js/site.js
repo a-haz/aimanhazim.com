@@ -8,6 +8,14 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fire(name, detail) { var ev; try { ev = new CustomEvent(name, { detail: detail }); } catch (e) { ev = document.createEvent('CustomEvent'); ev.initCustomEvent(name, false, false, detail); } document.dispatchEvent(ev); }
 
+  // Text settings are a private dev option: open aimanhazim.com/?dev=1 once to show them on this browser, ?dev=0 to hide.
+  try {
+    var devParam = new URLSearchParams(location.search).get('dev');
+    if (devParam === '1') localStorage.setItem('dev', '1');
+    if (devParam === '0') localStorage.removeItem('dev');
+    if (localStorage.getItem('dev') === '1') html.classList.add('dev');
+  } catch (e) {}
+
   try { document.createElement('canvas').getContext('2d') || html.classList.add('no-canvas'); } catch (e) { html.classList.add('no-canvas'); }
 
   /* ------------------------------------------------------------ text settings */
