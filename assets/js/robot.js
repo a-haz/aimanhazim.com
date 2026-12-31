@@ -1267,7 +1267,6 @@ function startDogRobot(listen) {
   'use strict';
   var button = document.querySelector('[data-robot-switch]');
   var robots = { dog: startDogRobot }, index = 0, dispose;
-  if (typeof startSpiderRobot === 'function') robots.dog2 = startSpiderRobot;
   if (typeof startHexa6Robot === 'function') robots.spider = startHexa6Robot;
   if (typeof startArgonRobot === 'function') robots.argon = startArgonRobot;
   var names = Object.keys(robots);
