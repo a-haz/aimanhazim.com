@@ -3,6 +3,9 @@
 @font-face { font-family: "Geist Mono"; src: url("/assets/fonts/geist-mono-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Instrument Serif"; src: url("/assets/fonts/instrument-serif-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Instrument Serif"; src: url("/assets/fonts/instrument-serif-latin-ext.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Instrument Serif Fallback Georgia"; src: local("Georgia"), local("Georgia-Regular"), local("Gelasio"), local("Gelasio-Regular"); size-adjust: 76.08%; ascent-override: 130.13%; descent-override: 40.75%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Instrument Serif Fallback Times"; src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"), local("LiberationSerif"), local("Tinos"), local("Tinos-Regular"); size-adjust: 83.45%; ascent-override: 118.63%; descent-override: 37.15%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Geist Mono Fallback"; src: local("Courier New"), local("CourierNewPSMT"), local("Liberation Mono"), local("LiberationMono-Regular"), local("DejaVu Sans Mono"), local("DejaVuSansMono"); size-adjust: 100.06%; ascent-override: 100.44%; descent-override: 29.48%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD, U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
   --bg: #141312;
@@ -13,10 +16,10 @@
   --line: color-mix(in srgb, var(--fg) 30%, transparent);
   --hair: color-mix(in srgb, var(--fg) 11%, transparent);
   --card: color-mix(in srgb, var(--fg) 5%, var(--bg));
-  --geist: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Hiragino Sans", "Yu Gothic", monospace;
+  --geist: "Geist Mono", "Geist Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Hiragino Sans", "Yu Gothic", monospace;
   --mono: var(--geist);
   --classic: Georgia, "Iowan Old Style", Palatino, "Palatino Linotype", serif;
-  --serif: "Instrument Serif", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+  --serif: "Instrument Serif", "Instrument Serif Fallback Georgia", "Instrument Serif Fallback Times", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
   /* the width of the column on every inner page, so the text starts at the same place everywhere */
   --col: 800px;
   color-scheme: dark;
@@ -34,7 +37,7 @@
 [data-palette="slate"] { --bg: #1b2430; --fg: #edf3fc; --accent: #ffc47a; }
 [data-font="serif"] { --mono: var(--serif); }
 [data-font="classic"] { --mono: var(--classic); --serif: var(--classic); }
-[data-font="mono"] { --mono: "Geist Mono", ui-monospace, monospace; --serif: var(--mono); }
+[data-font="mono"] { --mono: "Geist Mono", "Geist Mono Fallback", ui-monospace, monospace; --serif: var(--mono); }
 .top { font-family: var(--geist); }
 .settings-btn { font: 500 15px/1 var(--geist); letter-spacing: -.06em; }
 .pill .settings-btn { margin-left: auto; width: 42px; }
@@ -561,7 +564,7 @@ html:has(#text-settings[open]) { overflow: hidden; }
   font-weight: 400;
 }
 .fonts b { display: block; font: 400 21px/1.5 var(--geist); color: var(--ink); }
-.fonts [data-face="serif"] b { font: 400 26px/31.5px "Instrument Serif", serif; }
+.fonts [data-face="serif"] b { font: 400 26px/31.5px "Instrument Serif", "Instrument Serif Fallback Georgia", "Instrument Serif Fallback Times", serif; }
 .fonts [data-face="classic"] b { font: bold 22px/31.5px var(--classic); }
 .fonts [data-face="mono"] b { font-weight: 700; }
 #text-settings .fonts [aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 0 0 2px; }

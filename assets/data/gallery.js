@@ -31,6 +31,8 @@ window.AH_GALLERY = [
   {
     type: "image",
     src: "/assets/img/gallery/library-run.webp",
+    srcset: "/assets/img/gallery/library-run-480.webp 480w, /assets/img/gallery/library-run-768.webp 768w, /assets/img/gallery/library-run-1200.webp 1200w, /assets/img/gallery/library-run.webp 1280w",
+    sizes: "(max-width: 760px) calc(100vw - 48px), (min-width: 848px) 388px, calc(50vw - 36px)",
     w: 1280, h: 1440,
     alt: "Six moments from one simulated walk through a library. Each row shows the same view four ways: the camera image, two colour-coded label maps, and depth.",
     caption: "One run through a simulated library",

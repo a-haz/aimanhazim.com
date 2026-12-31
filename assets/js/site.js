@@ -670,7 +670,7 @@
     var empty = document.querySelector('[data-gallery-empty]');
     if (!list || !list.length) { el.innerHTML = ''; el.hidden = true; if (empty) empty.hidden = false; return; }
     el.hidden = false; if (empty) empty.hidden = true;
-    el.innerHTML = list.map(function (it) {
+    el.innerHTML = list.map(function (it, index) {
       var size = it.w ? ' width="' + it.w + '" height="' + it.h + '"' : '', media;
       if (it.type === 'video') {
         var srcs = '';
@@ -681,7 +681,9 @@
         // words on their own: a short note, a line, a few paragraphs
         media = '<div class="note">' + paras(it.text) + '</div>';
       } else {
-        media = '<img src="' + esc(it.src) + '" alt="' + esc(it.alt || '') + '"' + size + ' loading="lazy" decoding="async">';
+        var load = index === 0 ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"';
+        var responsive = it.srcset ? ' srcset="' + esc(it.srcset) + '" sizes="' + esc(it.sizes || '100vw') + '"' : '';
+        media = '<img src="' + esc(it.src) + '"' + responsive + ' alt="' + esc(it.alt || '') + '"' + size + load + ' decoding="async">';
       }
       return '<figure class="shot' + (it.type === 'video' ? ' is-video' : (it.type === 'text' ? ' is-text' : '')) + '">' + media +
         (it.caption || it.date ? '<figcaption><span>' + esc(it.caption || '') + '</span><span>' + (it.type === 'video' ? 'video' + (it.date ? ' · ' : '') : '') + (it.date ? fmtDate(it.date) : '') + '</span></figcaption>' : '') + '</figure>';
